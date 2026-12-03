@@ -78,6 +78,12 @@
         103800,
         "Cena dnia - oferta elastyczna",
         "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        104400,
+        "Cena dnia - oferta elastyczna",
+        "Standard Room"
       ]
     ],
     "2026-12-18_2026-12-20": [
@@ -194,6 +200,12 @@
         103200,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        104100,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-01-02_2027-01-04": [
@@ -266,6 +278,12 @@
       [
         "2026-12-02T03:59:04+01:00",
         100700,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        100900,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -346,6 +364,12 @@
       [
         "2026-12-02T03:59:04+01:00",
         111300,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        107900,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -458,6 +482,12 @@
         121600,
         "Cena dnia - oferta elastyczna",
         "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        122600,
+        "Cena dnia - oferta elastyczna",
+        "Standard Room"
       ]
     ],
     "2026-12-11_2026-12-13": [
@@ -566,6 +596,12 @@
       [
         "2026-12-02T03:59:04+01:00",
         125000,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        124800,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -688,6 +724,12 @@
       [
         "2026-12-02T03:59:04+01:00",
         134200,
+        "Cena dnia - oferta elastyczna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        141000,
         "Cena dnia - oferta elastyczna",
         "Standard Room"
       ]
@@ -836,6 +878,12 @@
       [
         "2026-11-27T13:43:09+01:00",
         124100,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        124200,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -1000,6 +1048,12 @@
         138000,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        138300,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-02-06_2027-02-08": [
@@ -1110,6 +1164,12 @@
       [
         "2026-11-30T14:57:16+01:00",
         140100,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        139900,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -1254,6 +1314,12 @@
       [
         "2026-11-29T08:40:24+01:00",
         134600,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        134700,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -1536,6 +1602,12 @@
         153800,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        156100,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-02-12_2027-02-14": [
@@ -1686,6 +1758,12 @@
       [
         "2026-12-02T03:59:04+01:00",
         173400,
+        "PoŚWIĄTECZNY Relaks w Spa pod Warszawą",
+        "Standard Room"
+      ],
+      [
+        "2026-12-03T03:37:35+01:00",
+        169000,
         "PoŚWIĄTECZNY Relaks w Spa pod Warszawą",
         "Standard Room"
       ]
