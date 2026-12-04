@@ -542,6 +542,12 @@
         null,
         null,
         null
+      ],
+      [
+        "2026-12-04T23:35:36+01:00",
+        143400,
+        "Cena dnia - oferta elastyczna",
+        "Superior"
       ]
     ],
     "2026-12-11_2026-12-13": [
@@ -804,6 +810,12 @@
         null,
         null,
         null
+      ],
+      [
+        "2026-12-04T23:35:36+01:00",
+        161000,
+        "Cena dnia - oferta elastyczna",
+        "Superior"
       ]
     ],
     "2027-01-01_2027-01-03": [
