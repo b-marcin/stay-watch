@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-05T19:09:19+01:00",
+  "scanned_at": "2026-12-06T01:14:06+01:00",
   "config_revision": "cb8ec1fce87ae03093ee4451e793e6df509fb2f4",
   "searches": [
     {
@@ -96,7 +96,7 @@
           "per_night": 55750,
           "recent_lowest": 106300,
           "original": null,
-          "rooms_left": 9,
+          "rooms_left": 8,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -576,25 +576,6 @@
           "room_name": "Standard Room",
           "meal_plan": "other (code 176)",
           "cancel": "free until 3 days before"
-        },
-        {
-          "key": "2026-12-05_2026-12-07",
-          "check_in": "2026-12-05",
-          "check_out": "2026-12-07",
-          "nights": 2,
-          "sold_out": true,
-          "offer_count": 0,
-          "previous_price": null,
-          "alert_match": false,
-          "price": null,
-          "per_night": null,
-          "recent_lowest": null,
-          "original": null,
-          "rooms_left": null,
-          "offer_name": null,
-          "room_name": null,
-          "meal_plan": null,
-          "cancel": null
         },
         {
           "key": "2026-12-25_2026-12-27",
