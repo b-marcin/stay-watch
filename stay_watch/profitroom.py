@@ -65,14 +65,17 @@ def _money(value: object, field: str) -> int:
     if isinstance(value, dict):
         if "amount" not in value:
             raise ProfitroomError(f"missing {field} amount")
+        currency = value.get("currency", "PLN")
+        if not isinstance(currency, str) or currency.strip().upper() != "PLN":
+            raise ProfitroomError(f"{field} is not in PLN")
         value = value["amount"]
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise ProfitroomError(f"bad {field}")
     try:
         grosze = (Decimal(str(value)) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-    except Exception as exc:
+        return int(grosze)
+    except (ArithmeticError, ValueError) as exc:
         raise ProfitroomError(f"bad {field}") from exc
-    return int(grosze)
 
 
 def _optional_money(value: object, field: str) -> int | None:

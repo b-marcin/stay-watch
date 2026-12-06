@@ -74,7 +74,8 @@ def execute_scan(
     next_baselines: dict = {}
     ranked_by_search: list[tuple[Search, list]] = []
     hits = []
-    observations: dict[str, dict] = {}
+    # Even groups with no new observations need their expired stays pruned.
+    observations: dict[str, dict] = {group: {} for group in history}
 
     def observe(group: str, result: StayResult) -> None:
         rows = observations.setdefault(group, {})
@@ -140,6 +141,8 @@ def execute_scan(
         )
 
     state["alert_baselines"] = held_baselines
+    if not suspected:
+        state["tracked"] = new_tracked
     store.save_state(state, today=today, searches=config.searches, tracked=config.tracked)
     store.save_latest(latest)
     store.save_history(new_history)
@@ -151,7 +154,6 @@ def execute_scan(
 
     def persist() -> None:
         state["alerts_sent"] = sent
-        state["tracked"] = new_tracked
         store.save_state(state, today=today, searches=config.searches, tracked=config.tracked)
 
     if suspected:

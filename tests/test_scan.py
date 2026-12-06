@@ -13,7 +13,7 @@ from stay_watch.guard import PublicFilesError
 from stay_watch.model import Catalog
 from stay_watch.profitroom import FixtureClient
 from stay_watch.service import execute_scan, execute_search
-from stay_watch.store import Store
+from stay_watch.store import Store, history_group
 from tests.support import make_search
 
 REPO = Path(__file__).resolve().parents[1]
@@ -161,6 +161,26 @@ def test_a_scan_on_a_digest_weekday_sends_no_digest(tmp_path):
     )
     assert next_week.returncode == 0, next_week.stderr
     assert "Weekly digest" not in next_week.stdout
+
+
+def test_expired_history_is_pruned_after_a_search_is_removed(tmp_path):
+    write_watch(tmp_path, QUIET_TOML)
+    args = ["scan", "--fixtures", str(FIXTURES)]
+    first = run_cli(tmp_path, args)
+    assert first.returncode == 0, first.stderr
+    store = Store(tmp_path / "docs", [])
+    group = history_group(2, ())
+    remaining = "2026-12-05_2026-12-07"
+    original_rows = store.load_history()[group][remaining]
+
+    write_watch(tmp_path, '{"version": 2, "searches": []}')
+    on_check_in = run_cli(tmp_path, [*args, "--now", "2026-12-05T10:00:00+01:00"])
+    assert on_check_in.returncode == 0, on_check_in.stderr
+    assert store.load_history() == {group: {remaining: original_rows}}
+
+    after_check_in = run_cli(tmp_path, [*args, "--now", "2026-12-06T10:00:00+01:00"])
+    assert after_check_in.returncode == 0, after_check_in.stderr
+    assert store.load_history() == {}
 
 
 def test_now_flag_sets_the_scan_clock_and_ignores_the_old_env_hook(tmp_path):

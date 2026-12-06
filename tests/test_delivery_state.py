@@ -171,6 +171,24 @@ def test_tracked_price_changes_send_no_email(tmp_path, mailbox):
     assert "last_notified_price" not in state
 
 
+@pytest.mark.parametrize("first_price", [100_000, None])
+def test_tracked_first_price_survives_a_failed_search_email(tmp_path, mailbox, first_price):
+    weekend = stay("2026-12-11", "2026-12-13")
+    search = make_search(window_start=weekend.check_in, window_end=weekend.check_out, alert=make_alert())
+    config = WatchConfig((search,), (trip(),))
+    mailbox.fail = True
+    with pytest.raises(MailError):
+        scan(tmp_path, {weekend.key: 90_000, FOUND.key: first_price}, config)
+
+    mailbox.fail = False
+    scan(tmp_path, {weekend.key: 90_000, FOUND.key: 80_000}, config, NOW + timedelta(hours=3))
+
+    row = saved(tmp_path).load_latest()["tracked"][0]
+    assert row["first_price"] == first_price
+    assert row["price"] == 80_000
+    assert len(mailbox.messages) == 1
+
+
 def test_old_shape_alerts_sent_does_not_reemail_the_same_price(tmp_path, mailbox):
     data = tmp_path / "docs" / "data"
     data.mkdir(parents=True)

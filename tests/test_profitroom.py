@@ -147,6 +147,19 @@ def test_no_valid_quotes_from_a_non_empty_list_is_an_error():
         parse_availability([{"proposals": [_item(price=None)]}], STAY)
 
 
+@pytest.mark.parametrize("field", ["price", "recentLowestPrice", "originalPrice"])
+@pytest.mark.parametrize("money", [
+    {"amount": "NaN", "currency": "PLN"},
+    {"amount": 100, "currency": "EUR"},
+], ids=["not-a-number", "foreign-currency"])
+def test_invalid_money_skips_only_its_proposal(field, money):
+    invalid = _item(price=100)
+    invalid["proposal"][field] = money
+    quotes, skipped = parse_availability([{"proposals": [invalid, _item(price=500)]}], STAY)
+    assert [quote.price for quote in quotes] == [50_000]
+    assert skipped == 1
+
+
 def test_bad_availability_is_a_clear_error():
     with pytest.raises(ProfitroomError):
         parse_availability({"proposals": []}, STAY)
