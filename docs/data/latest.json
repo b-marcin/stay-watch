@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-06T18:58:31+01:00",
+  "scanned_at": "2026-12-07T01:22:07+01:00",
   "config_revision": "cb8ec1fce87ae03093ee4451e793e6df509fb2f4",
   "searches": [
     {
@@ -343,7 +343,7 @@
           "per_night": 70700,
           "recent_lowest": 132000,
           "original": null,
-          "rooms_left": 3,
+          "rooms_left": 2,
           "offer_name": "Cena dnia - oferta elastyczna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
