@@ -1,8 +1,8 @@
 from datetime import date
 
-from stay_watch.config import Secrets
+from stay_watch.config import Secrets, load_secrets
 from stay_watch.model import AlertHit, Catalog, OfferInfo, StayResult
-from stay_watch.notify import booking_url, build_alert_message
+from stay_watch.notify import booking_url, build_alert_message, build_search_message
 from tests.support import make_alert, make_quote, make_search, stay
 
 
@@ -68,3 +68,21 @@ def test_alert_email_names_the_last_emailed_price():
     assert "under 1 300 zł" in plain
     assert "last emailed 1 100 zł" in plain
     assert "was " not in plain
+
+
+def test_search_email_lists_sold_out_dates_in_both_formats_when_showing_all():
+    secrets = load_secrets({"HOTEL_SLUG": "examplehotel", "DRY_RUN": "1"})
+    priced = stay("2026-12-04", "2026-12-06")
+    sold = stay("2026-12-11", "2026-12-13")
+    results = [StayResult(priced, make_quote(120_000, priced), 1), StayResult(sold, None, 0)]
+    message = build_search_message(secrets, make_search(top=None), results, Catalog({}, {}))
+    for kind in ("plain", "html"):
+        body = message.get_body(preferencelist=(kind,)).get_content()
+        assert "Fri 11 Dec" in body
+        assert "sold out" in body.lower()
+        assert "1 200 zł" in body
+        assert "check-in=2026-12-11" not in body
+
+    message = build_search_message(secrets, make_search(top=3), [results[1]], Catalog({}, {}))
+    for kind in ("plain", "html"):
+        assert "sold out" in message.get_body(preferencelist=(kind,)).get_content().lower()

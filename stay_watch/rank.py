@@ -22,6 +22,8 @@ def select_quotes(
 ) -> list[Quote]:
     chosen: list[Quote] = []
     for quote in quotes:
+        if quote.rooms_left == 0:
+            continue
         offer = catalog.offers.get(quote.offer_id)
         offer_name = offer.name if offer else ""
         room_name = catalog.rooms.get(quote.room_id, "")

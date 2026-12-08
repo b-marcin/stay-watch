@@ -670,8 +670,11 @@ function formatDrop(pct) {
 function parseIsoDay(iso) {
   if (typeof iso !== "string") return null;
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) return null;
-  return Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  if (!m || +m[1] < 1) return null;
+  var d = new Date(0);
+  d.setUTCFullYear(+m[1], +m[2] - 1, +m[3]);
+  if (d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
+  return d.getTime();
 }
 
 /* "Fri 5 Dec" */
@@ -909,7 +912,8 @@ function pickStep(range) {
   for (var i = 0; i < CHART_STEPS.length; i++) {
     if (range / CHART_STEPS[i] <= 4) return CHART_STEPS[i];
   }
-  return CHART_STEPS[CHART_STEPS.length - 1];
+  var unit = CHART_STEPS[CHART_STEPS.length - 1];
+  return Math.ceil(range / (4 * unit)) * unit;
 }
 
 /* Tick step and label style for one y axis. The style follows the step: whole-hundred steps (100 zł and up) may
@@ -1099,8 +1103,7 @@ function findById(list, id) {
 }
 
 function isoFromTime(t) {
-  var d = new Date(t);
-  return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate());
+  return new Date(t).toISOString().slice(0, 10);
 }
 
 /* Calendar day in Warsaw (the scanner's zone) for an instant. Falls back to the local date. */
@@ -1174,7 +1177,8 @@ function derivedName(from, to, scanDay) {
 function searchName(cfg, live, scanDay) {
   var typed = typeof cfg.name === "string" ? cfg.name.trim() : "";
   if (typed) return { name: typed, custom: true };
-  if (live && live.custom_name !== true && typeof live.name === "string" && live.name) return { name: live.name, custom: false };
+  if (live && live.window_start === cfg.from && live.window_end === cfg.to &&
+      live.custom_name !== true && typeof live.name === "string" && live.name) return { name: live.name, custom: false };
   return { name: derivedName(cfg.from, cfg.to, scanDay) || "Search", custom: false };
 }
 
@@ -1184,13 +1188,16 @@ function staysToCheck(from, to, nights, mustInclude, today) {
   var f = parseIsoDay(from);
   var t = parseIsoDay(to);
   var now = parseIsoDay(today);
-  if (f === null || t === null || now === null || !isNumber(nights) || nights < 1 || nights > 60) return 0;
+  if (f === null || t === null || now === null || !Number.isInteger(nights) || nights < 1) return 0;
   var required = (Array.isArray(mustInclude) ? mustInclude : [])
     .map(function (tok) { return DAY_JS[tok]; })
     .filter(function (day) { return isNumber(day); });
   var last = t - nights * DAY_MS;
+  var first = Math.max(f, now);
+  if (last < first) return 0;
+  if (nights >= 7 || !required.length) return (last - first) / DAY_MS + 1;
   var count = 0;
-  for (var d = Math.max(f, now); d <= last; d += DAY_MS) {
+  for (var d = first; d <= last; d += DAY_MS) {
     var ok = true;
     for (var r = 0; r < required.length && ok; r++) {
       var found = false;
@@ -1239,12 +1246,7 @@ function configTexts(value) {
 }
 
 function configDate(value) {
-  if (typeof value !== "string") return false;
-  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!m || +m[1] < 1) return false;
-  var date = new Date(0);
-  date.setUTCFullYear(+m[1], +m[2] - 1, +m[3]);
-  return date.getUTCFullYear() === +m[1] && date.getUTCMonth() === +m[2] - 1 && date.getUTCDate() === +m[3];
+  return parseIsoDay(value) !== null;
 }
 
 function configOptions(raw) {
@@ -1387,8 +1389,8 @@ function trackedEntry(search, stay, today, defaults) {
   };
 }
 
-function newSearchId(nowMs) {
-  return "s-" + Math.floor(nowMs).toString(36);
+function newSearchId() {
+  return "s-" + crypto.getRandomValues(new Uint32Array(2)).join("-");
 }
 
 /* A new search inherits config.defaults by omission, dated from today for ADD_DAYS. */
@@ -1566,7 +1568,8 @@ function pollDecision(sinceMs, nowMs, expectedRevision, scannedRevision) {
 function repoFromLocation(hostname, pathname) {
   var m = /^([A-Za-z0-9-]+)\.github\.io$/i.exec(hostname || "");
   if (!m) return "";
-  var first = String(pathname || "/").split("/").filter(Boolean)[0];
+  var path = String(pathname || "/");
+  var first = path === "/index.html" ? null : path.split("/").filter(Boolean)[0];
   var candidate = m[1] + "/" + (first ? first : m[1] + ".github.io");
   return isValidRepo(candidate) ? candidate : "";
 }
@@ -1611,11 +1614,10 @@ function apiDecision(status) {
   return { source: "pages", invalidToken: status === 401 };
 }
 
-/* The usable value for one kind of published copy, or null when the body is unusable.
-   latest needs a searches list; config is read with readConfig; history falls back to an empty object. */
+/* The usable value for one kind of published copy, or null when the body is unusable. */
 function copyFromBody(kind, raw) {
   if (kind === "latest") return raw && typeof raw === "object" && Array.isArray(raw.searches) ? raw : null;
-  if (kind === "history") return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  if (kind === "history") return configObject(raw) ? raw : null;
   return readConfig(raw);
 }
 
@@ -1786,6 +1788,24 @@ function encodeConfig(config) {
 
   function emptyHeld() {
     return { latest: null, history: null, config: null };
+  }
+
+  function reloadConnection() {
+    state.held = emptyHeld();
+    state.pending = null;
+    clearTimeout(pollTimer);
+    pollTimer = null;
+    state.editing = null;
+    state.draft = null;
+    state.confirmDelete = null;
+    if (sampleName) {
+      renderApp();
+      return;
+    }
+    state.active = null;
+    state.notice = null;
+    state.latest = null;
+    return load();
   }
 
   /* A 401 from GitHub: the stored token is not accepted. Shown in the settings popover; reads go to Pages until it
@@ -2001,6 +2021,7 @@ function encodeConfig(config) {
       return;
     }
     repoInput.removeAttribute("aria-invalid");
+    var changed = !isConnected() || repo !== state.repo;
     if (!isConnected()) {
       var typed = tokenInput.value.trim();
       if (!isFineGrainedToken(typed)) {
@@ -2011,16 +2032,14 @@ function encodeConfig(config) {
       }
       state.token = typed;
       state.tokenInvalid = false;
-      state.held = emptyHeld();
       storeSet(TOKEN_KEY, typed);
       tokenInput.value = "";
     }
-    if (repo !== state.repo) state.held = emptyHeld();
     state.repo = repo;
     storeSet(REPO_KEY, repo);
     refreshGhFields();
     setGhStatus("Saved.", false);
-    renderApp();
+    if (changed) return reloadConnection();
   });
 
   $("ghForm").addEventListener("submit", function (event) {
@@ -2044,8 +2063,10 @@ function encodeConfig(config) {
       return;
     }
     setGhStatus("Testing…", false);
+    var held = state.held;
     try {
       var res = await fetch(ghFileUrl(repo), { headers: ghHeaders(token, false), cache: "no-store" });
+      if (held !== state.held) return;
       if (res.ok) {
         if (isConnected() && token === state.token) state.tokenInvalid = false;
         refreshGhFields();
@@ -2054,21 +2075,17 @@ function encodeConfig(config) {
         setGhStatus(ghErrorText(res.status), true);
       }
     } catch (e) {
-      setGhStatus("Couldn't reach GitHub.", true);
+      if (held === state.held) setGhStatus("Couldn't reach GitHub.", true);
     }
   });
 
   ghDisconnect.addEventListener("click", function () {
     state.token = "";
     state.tokenInvalid = false;
-    state.held = emptyHeld();
     storeSet(TOKEN_KEY, "");
-    state.editing = null;
-    state.draft = null;
-    state.confirmDelete = null;
     refreshGhFields();
     setGhStatus("Disconnected.", false);
-    renderApp();
+    reloadConnection();
   });
 
   document.addEventListener("pointerdown", function (event) {
@@ -3061,6 +3078,7 @@ function encodeConfig(config) {
   function openEditor(id, focusKey) {
     var search = findById(state.config.searches, id);
     if (!search) return;
+    state.active = id;
     state.editing = id;
     state.draft = draftFromSearch(search, state.config.defaults);
     state.confirmDelete = null;
@@ -3099,7 +3117,7 @@ function encodeConfig(config) {
 
   function addSearchFlow() {
     if (!requireConnected()) return;
-    var id = newSearchId(nowMs());
+    var id = newSearchId();
     var today = todayIso(nowMs());
     runEdit("search|" + id, function (c) {
       return insertSearch(c, defaultSearch(c, id, today));
@@ -3242,6 +3260,8 @@ function encodeConfig(config) {
 
   function renderApp() {
     disconnectObservers();
+    ghSave.disabled = state.busy;
+    ghDisconnect.disabled = state.busy;
     gear.classList.toggle("has-slug", !!state.slug);
     var focusKey = document.activeElement && document.activeElement.getAttribute ? document.activeElement.getAttribute("data-focus") : null;
     renderBanner();
@@ -3432,40 +3452,53 @@ function encodeConfig(config) {
   }
 
   function pagesUrl(kind) {
+    if (!sampleName && isConnected()) {
+      var published = repoFromLocation(window.location.hostname, window.location.pathname);
+      if (published && published.toLowerCase() !== state.repo.toLowerCase()) {
+        throw new Error("The published page belongs to a different repository.");
+      }
+    }
     return { latest: LATEST_URL, history: HISTORY_URL, config: CONFIG_URL }[kind];
   }
 
   /* Reads one published file (latest, history or config). Connected: the GitHub API copy first, so the owner sees
-     the bot's commit without waiting for Pages. Any API failure reads the Pages URL instead, silently; a 401 also
-     flags the token. An API copy held this session is not replaced by an older Pages copy (see pickCopy).
-     Resolves to { missing, body }; throws when the Pages copy is unusable, as before. */
+     the bot's commit without waiting for Pages. An API failure falls back to Pages for the same repository.
+     A 401 flags the token. A held API copy remains available if Pages is stale or unreachable. */
   async function readCopy(kind) {
+    var held = state.held;
     if (apiReady()) {
       var got = await apiRead(API_COPY_PATHS[kind]);
       var decision = apiDecision(got.status);
-      if (decision.invalidToken) markTokenInvalid();
+      if (decision.invalidToken && held === state.held) markTokenInvalid();
       var fromApi = decision.source === "api" ? copyFromBody(kind, got.body) : null;
       if (fromApi !== null) {
-        state.held[kind] = fromApi;
+        held[kind] = fromApi;
         return { missing: false, body: fromApi };
       }
     }
-    var page = await fetchJson(pagesUrl(kind));
     var fallback = null;
-    if (!page.missing) {
-      fallback = copyFromBody(kind, page.body);
-      if (fallback === null) throw new Error(kind + " copy is not usable");
+    try {
+      var page = await fetchJson(pagesUrl(kind));
+      if (!page.missing) {
+        fallback = copyFromBody(kind, page.body);
+        if (fallback === null) throw new Error(kind + " copy is not usable");
+      }
+    } catch (e) {
+      if (held[kind] == null) throw e;
     }
-    var chosen = pickCopy(kind, state.held[kind], fallback);
+    var chosen = pickCopy(kind, held[kind], fallback);
     return chosen === null ? { missing: true, body: null } : { missing: false, body: chosen };
   }
 
   async function refreshHistory() {
+    var held = state.held;
     try {
       var got = await readCopy("history");
+      if (held !== state.held) return;
       state.history = got.missing ? {} : got.body;
       state.historyFailed = false;
     } catch (e) {
+      if (held !== state.held) return;
       state.history = {};
       state.historyFailed = true;
     }
@@ -3479,6 +3512,7 @@ function encodeConfig(config) {
   }
 
   async function load() {
+    var held = state.held;
     state.loading = true;
     state.error = false;
     state.configError = false;
@@ -3494,6 +3528,7 @@ function encodeConfig(config) {
     } catch (e) {
       error = true;
     }
+    if (held !== state.held) return;
     try {
       var cr = await readCopy("config");
       config = cr.missing ? emptyConfig() : cr.body;
@@ -3501,12 +3536,14 @@ function encodeConfig(config) {
       configError = true;
       config = emptyConfig();
     }
+    if (held !== state.held) return;
     state.latest = latest;
     state.error = error;
     state.config = config;
     state.configError = configError;
     if (latest) await refreshHistory();
     else state.history = {};
+    if (held !== state.held) return;
     state.loading = false;
     renderApp();
   }

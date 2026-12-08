@@ -116,6 +116,13 @@ def test_unknown_keys_are_ignored(tmp_path):
     assert not hasattr(trip, "below")
 
 
+def test_invalid_config_encoding_is_reported_as_a_config_error(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_bytes(b'{"version":2,"note":"\xff"}')
+    with pytest.raises(ConfigError, match="UTF-8"):
+        load_watch(path)
+
+
 def test_a_supplied_tracked_id_must_match_the_trip(tmp_path):
     payload = {
         "version": 2,

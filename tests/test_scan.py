@@ -10,7 +10,6 @@ from pathlib import Path
 
 from stay_watch.config import load_secrets, load_watch
 from stay_watch.guard import PublicFilesError
-from stay_watch.model import Catalog
 from stay_watch.profitroom import FixtureClient
 from stay_watch.service import execute_scan, execute_search
 from stay_watch.store import Store, history_group
@@ -216,6 +215,33 @@ def test_now_flag_sets_the_scan_clock_and_ignores_the_old_env_hook(tmp_path):
     assert scanned_at != "2026-11-09T10:00:00"
 
 
+def test_scan_converts_an_explicit_offset_before_filtering_warsaw_check_ins(tmp_path, monkeypatch):
+    from stay_watch import cli
+
+    write_watch(tmp_path, QUIET_TOML)
+    monkeypatch.setattr(cli, "ZoneInfo", lambda _: timezone(timedelta(hours=1)))
+    monkeypatch.setenv("HOTEL_SLUG", "examplehotel")
+    monkeypatch.setenv("DRY_RUN", "1")
+    assert cli.main([
+        "scan", "--now", "2026-12-04T23:30:00Z", "--fixtures", str(FIXTURES),
+        "--config", str(tmp_path / "config.json"), "--docs", str(tmp_path / "docs"),
+    ]) == 0
+    latest = json.loads((tmp_path / "docs" / "data" / "latest.json").read_text(encoding="utf-8"))
+    assert latest["scanned_at"] == "2026-12-05T00:30:00+01:00"
+    assert [row["check_in"] for row in latest["searches"][0]["stays"]] == ["2026-12-05"]
+
+
+def test_invalid_fixture_catalog_is_a_cli_input_error(tmp_path):
+    fixture_dir = tmp_path / "fixtures"
+    fixture_dir.mkdir()
+    (fixture_dir / "offers.json").write_text("not JSON", encoding="utf-8")
+    (fixture_dir / "rooms.json").write_text("[]", encoding="utf-8")
+    proc = run_cli(tmp_path, ["search", "--from", "2026-12-01", "--to", "2026-12-08", "--fixtures", str(fixture_dir)])
+    assert proc.returncode == 2
+    assert "fixtures" in proc.stderr.lower()
+    assert "Traceback" not in proc.stderr
+
+
 def _empty_fixtures(tmp_path):
     empty = tmp_path / "empty-fixtures"
     empty.mkdir()
@@ -365,7 +391,7 @@ def test_past_window_finishes_with_no_stays_and_is_not_a_failure(tmp_path, capsy
 
     class Client:
         def catalog(self):
-            return Catalog({}, {})
+            raise AssertionError("an empty scan must not require the booking feed")
 
         def quotes(self, stay, adults, codes):
             fetched.append(stay.key)
@@ -386,7 +412,7 @@ def test_search_of_a_past_window_prints_no_stays(capsys):
 
     class Client:
         def catalog(self):
-            return Catalog({}, {})
+            raise AssertionError("an empty search must not require the booking feed")
 
         def quotes(self, stay, adults, codes):
             raise AssertionError("a past stay was fetched")
@@ -399,6 +425,25 @@ def test_search_of_a_past_window_prints_no_stays(capsys):
         date(2026, 11, 9),
     )
     assert capsys.readouterr().out == "No stays in this window.\n"
+
+
+@pytest.mark.parametrize(("damaged", "error"), [
+    (b'{"alerts_sent":{"winter-weekends":{"2026-12-04_2026-12-06":127000}}', "not valid JSON"),
+    (b'null', "must be an object"),
+    (b'[]', "must be an object"),
+])
+def test_a_failed_scan_preserves_unreadable_alert_state(tmp_path, damaged, error):
+    write_watch(tmp_path, ALERT_TOML)
+    data = tmp_path / "docs" / "data"
+    data.mkdir(parents=True)
+    path = data / "state.json"
+    path.write_bytes(damaged)
+
+    failed = run_cli(tmp_path, ["scan", "--fixtures", str(FIXTURES)])
+    assert failed.returncode == 1
+    assert "state.json" in failed.stderr and error in failed.stderr
+    assert path.read_bytes() == damaged
+    assert "Subject:" not in failed.stdout
 
 
 def _secrets():

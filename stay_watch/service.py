@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime
 
 from stay_watch.alerts import evaluate
 from stay_watch.config import Secrets, WatchConfig
 from stay_watch.guard import PublicFilesError, check_tree
-from stay_watch.model import Search, Stay, StayResult
+from stay_watch.model import Catalog, Search, Stay, StayResult
 from stay_watch.notify import (
     MailError,
     build_alert_message,
@@ -51,23 +52,21 @@ def execute_scan(
 ) -> None:
     today = now.date()
     previous_latest = store.load_latest()
-    catalog = client.catalog()
     search_jobs, tracked_jobs = _fetch_plan(config, today)
+    catalog = client.catalog() if search_jobs or tracked_jobs else Catalog({}, {})
     fetched: dict[tuple[str, int, tuple[str, ...]], list] = {}
-    any_quote = False
     for stay, adults, codes in [*search_jobs, *tracked_jobs]:
-        quotes = client.quotes(stay, adults, codes)
-        fetched[(stay.key, adults, codes)] = quotes
-        if quotes:
-            any_quote = True
+        fetched[(stay.key, adults, codes)] = client.quotes(stay, adults, codes)
 
     history = store.load_history()
     state = store.load_state()
-    old_failures = int(state.get("consecutive_failures") or 0)
-    had_prices = bool(state.get("seen_prices")) or had_availability(previous_latest) or any_quote
+    old_failures = state["consecutive_failures"]
+    had_prices = bool(state.get("seen_prices")) or had_availability(previous_latest) or any(
+        quote.rooms_left != 0 for quotes in fetched.values() for quote in quotes
+    )
     # Tracked trips count toward a broken feed only when the searches fetched nothing.
     feed_count = len(search_jobs) if search_jobs else len(tracked_jobs)
-    suspected = feed_count >= EMPTY_FEED_MIN and not any_quote and had_prices
+    suspected = feed_count >= EMPTY_FEED_MIN and not any(fetched.values()) and had_prices
     sent = state.get("alerts_sent") or {}
     baselines = prune_alert_baselines(state.get("alert_baselines"), today, config.searches)
     held_baselines: dict = {}
@@ -141,11 +140,12 @@ def execute_scan(
         )
 
     state["alert_baselines"] = held_baselines
+    state["seen_prices"] = had_prices
     if not suspected:
         state["tracked"] = new_tracked
     store.save_state(state, today=today, searches=config.searches, tracked=config.tracked)
-    store.save_latest(latest)
     store.save_history(new_history)
+    store.save_latest(latest)
     findings = check_tree(store.docs, secrets.terms)
     if findings:
         raise PublicFilesError(findings[0])
@@ -157,17 +157,9 @@ def execute_scan(
         store.save_state(state, today=today, searches=config.searches, tracked=config.tracked)
 
     if suspected:
-        count = old_failures + 1
-        state["seen_prices"] = True
-        state["alerts_sent"] = sent
-        state["consecutive_failures"] = count
-        store.save_state(state, today=today, searches=config.searches, tracked=config.tracked)
-        if count == 3:
-            try:
-                deliver(secrets, build_failure_message(secrets, count, "every stay returned zero proposals"))
-            except MailError:
-                print("could not send the failure email")
-        raise RecordedFailure("every stay returned zero proposals")
+        failure = RecordedFailure("every stay returned zero proposals")
+        _report_failure(state, secrets, str(failure), persist)
+        raise failure
     if hits:
         deliver(secrets, build_alert_message(secrets, hits, shown, catalog))
     state["alert_baselines"] = next_baselines
@@ -175,7 +167,7 @@ def execute_scan(
     if old_failures >= 3:
         deliver(secrets, build_recovered_message(secrets))
 
-    state["seen_prices"] = had_prices
+    state.pop("failure_notice_pending", None)
     state["consecutive_failures"] = 0
     persist()
     stay_count = sum(len(ranked) for _, ranked in ranked_by_search)
@@ -192,8 +184,8 @@ def execute_search(
     email: bool,
     today: date | None = None,
 ) -> None:
-    catalog = client.catalog()
     stays = candidate_stays(search, today)
+    catalog = client.catalog() if stays else Catalog({}, {})
     quotes_by_key = {stay.key: client.quotes(stay, search.adults, search.codes) for stay in stays}
     ranked = rank_search(search, stays, quotes_by_key, catalog)
     # Actions logs are public. Offer names contain the hotel name, and GitHub
@@ -220,20 +212,32 @@ def record_failure(
     try:
         state = store.load_state()
     except Exception:
-        from stay_watch.store import default_state
+        # A failed read cannot establish which prices have already been emailed.
+        return
 
-        state = default_state()
-    count = int(state.get("consecutive_failures") or 0) + 1
-    state["consecutive_failures"] = count
-    try:
-        store.save_state(state, today=today, searches=searches)
-    except Exception:
-        pass
-    if count == 3:
+    def persist() -> None:
         try:
-            deliver(secrets, build_failure_message(secrets, count, public_error(exc, secrets.slug)))
+            store.save_state(state, today=today, searches=searches)
+        except Exception:
+            pass
+
+    _report_failure(state, secrets, public_error(exc, secrets.slug), persist)
+
+
+def _report_failure(state: dict, secrets: Secrets, reason: str, persist: Callable[[], None]) -> None:
+    count = state["consecutive_failures"] + 1
+    state["consecutive_failures"] = count
+    if count == 3:
+        state["failure_notice_pending"] = True
+    persist()
+    if state.get("failure_notice_pending"):
+        try:
+            deliver(secrets, build_failure_message(secrets, count, reason))
         except MailError:
             print("could not send the failure email")
+        else:
+            del state["failure_notice_pending"]
+            persist()
 
 
 def public_error(exc: BaseException, slug: str) -> str:

@@ -8,10 +8,10 @@ const html = fs.readFileSync(path.join(__dirname, '../docs/index.html'), 'utf8')
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
 scripts.forEach((source) => new vm.Script(source));
 
-function dashboard(extra = {}) {
+function dashboard(extra = {}, appFunctions = []) {
   const context = vm.createContext({ Intl, Date, TextEncoder, TextDecoder, btoa, atob, ...extra });
   vm.runInContext(scripts[0], context);
-  for (const name of ['ghFileUrl', 'ghHeaders', 'ghReadConfig', 'commitChange']) {
+  for (const name of ['ghFileUrl', 'ghHeaders', 'ghReadConfig', 'commitChange', ...appFunctions]) {
     const source = scripts[1].match(new RegExp(`^  (?:async )?function ${name}\\([^)]*\\) \\{[\\s\\S]*?^  \\}`, 'm'));
     assert.ok(source, `shipped ${name} function is available`);
     vm.runInContext(source[0], context);
@@ -52,6 +52,111 @@ function inheritedConfig() {
     extra: { nested: ['keep', null] },
   };
 }
+
+test('adding searches with a fixed sample date opens each new search in its own tab', () => {
+  const state = { config: { version: 2, searches: [search({ id: 'one' }), search({ id: 'two' })] }, active: 'two' };
+  const page = dashboard({
+    state, crypto: globalThis.crypto, nowMs: () => Date.parse(today), requireConnected: () => true,
+    renderApp: () => {}, findByAttr: () => null,
+    runEdit: (_scope, mutate, _message, done) => {
+      state.config = mutate(state.config);
+      done();
+    },
+  }, ['openEditor', 'addSearchFlow']);
+  for (const count of [3, 4]) {
+    page.addSearchFlow();
+    assert.equal(state.config.searches.length, count);
+    assert.equal(state.active, state.config.searches.at(-1).id);
+    assert.equal(state.editing, state.active);
+  }
+});
+
+test('an unnamed search shows the newly saved dates while its scan is pending', () => {
+  const page = dashboard();
+  const cfg = search({ from: '2027-01-08', to: '2027-01-10' });
+  const old = { window_start: stay.check_in, window_end: stay.check_out, name: '4 Dec – 6 Dec', custom_name: false };
+  assert.equal(page.searchName(cfg, old, today).name, '8 Jan – 10 Jan');
+});
+
+test('the preview counts long stays and keeps literal four-digit calendar years', () => {
+  const page = dashboard();
+  assert.equal(page.staysToCheck('2026-12-01', '2027-02-01', 61, ['mon', 'sat'], today), 2);
+  assert.equal(page.addDays('0099-12-31', 1), '0100-01-01');
+  assert.equal(page.addDays('2026-02-30', 1), null);
+});
+
+test('a high allowed alert limit produces a readable number of chart ticks', () => {
+  const page = dashboard();
+  const series = page.historySeries([['2026-11-11T09:00:00Z', 120000]], '2026-11-11T12:00:00Z');
+  const chart = page.chartGeometry(series, { width: 400, height: 184, threshold: page.MAX_PLN * 100 });
+  assert.ok(chart.yMax >= page.MAX_PLN * 100);
+  assert.ok(chart.yTicks.length >= 2 && chart.yTicks.length <= 6, String(chart.yTicks.length));
+});
+
+test('a previously loaded API copy survives a failed or unusable Pages fallback', async () => {
+  const latest = { searches: [], scanned_at: '2026-11-11T12:00:00Z' };
+  const state = { held: { latest } };
+  let pageResponse;
+  const page = dashboard({
+    state, apiReady: () => false, pagesUrl: () => 'data/latest.json',
+    fetchJson: async () => {
+      if (!pageResponse) throw new Error('offline');
+      return pageResponse;
+    },
+  }, ['readCopy']);
+  assert.deepEqual(plain(await page.readCopy('latest')), { missing: false, body: latest });
+  pageResponse = { body: { searches: null } };
+  assert.deepEqual(plain(await page.readCopy('latest')), { missing: false, body: latest });
+  state.held.latest = null;
+  await assert.rejects(page.readCopy('latest'), /not usable/);
+});
+
+test('switching repositories in settings while a read is in flight keeps the selected repository on screen', async () => {
+  const state = { repo: 'owner/old', held: {}, pending: { revision: 'old-save' }, editing: 'old' };
+  let finishOld;
+  const slowRead = new Promise((resolve) => { finishOld = resolve; });
+  const latest = (revision) => ({ searches: [], config_revision: revision });
+  let saveSettings;
+  const page = dashboard({
+    state, sampleName: null, pollTimer: null, clearTimeout, renderApp: () => {}, apiReady: () => true,
+    isConnected: () => true, storeSet: () => {}, refreshGhFields: () => {}, setGhStatus: () => {},
+    repoInput: { value: 'owner/new', removeAttribute: () => {} }, REPO_KEY: 'repo',
+    ghSave: { addEventListener: (_event, handler) => { saveSettings = handler; } },
+    apiRead: async (path) => {
+      if (state.repo === 'owner/old') return slowRead;
+      const body = path === 'data/latest.json' ? latest('new')
+        : path === 'config.json' ? { version: 2, searches: [search({ id: 'new' })] } : {};
+      return { status: 200, body };
+    },
+  }, ['readCopy', 'load', 'refreshHistory', 'emptyHeld', 'reloadConnection']);
+  vm.runInContext(scripts[1].match(/^  ghSave\.addEventListener\("click"[\s\S]*?^  \}\);/m)[0], page);
+  const firstLoad = page.load();
+  await saveSettings();
+  finishOld({ status: 200, body: latest('old') });
+  await firstLoad;
+  assert.equal(state.latest.config_revision, 'new');
+  assert.equal(state.held.latest.config_revision, 'new');
+  assert.equal(state.config.searches[0].id, 'new');
+  assert.equal(state.pending, null);
+  assert.equal(state.editing, null);
+});
+
+test('the root index document belongs to the owner’s Pages repository', () => {
+  const page = dashboard();
+  assert.equal(page.repoFromLocation('owner.github.io', '/index.html'), 'owner/owner.github.io');
+  assert.equal(page.repoFromLocation('owner.github.io', '/watch/index.html'), 'owner/watch');
+});
+
+test('an alternate repository cannot fall back to another repository’s Pages data', async () => {
+  const state = { repo: 'owner/alternate', held: {} };
+  const page = dashboard({
+    state, window: { location: { hostname: 'owner.github.io', pathname: '/watch/' } },
+    sampleName: null, isConnected: () => true, apiReady: () => true,
+    apiRead: async () => ({ status: 503 }), LATEST_URL: 'data/latest.json', HISTORY_URL: 'data/history.json', CONFIG_URL: 'config.json',
+    fetchJson: async () => ({ body: { searches: [], config_revision: 'wrong-repo' } }),
+  }, ['pagesUrl', 'readCopy']);
+  await assert.rejects(page.readCopy('latest'), /repository/i);
+});
 
 test('reading and encoding a valid config preserves its raw document', () => {
   const page = dashboard();

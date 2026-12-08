@@ -1,5 +1,7 @@
 from datetime import date, datetime, timedelta, timezone
 
+import pytest
+
 from stay_watch.model import Catalog, OfferInfo, StayResult, TrackedTrip, tracked_id
 from stay_watch.render import describe
 from stay_watch.store import Store, build_latest, describe_quote, redact, update_history
@@ -54,6 +56,16 @@ def test_store_write_redacts_before_the_file_hits_disk(tmp_path):
     assert "Example Hotel" not in text
     assert "examplehotel" not in text.casefold()
     assert "the hotel" in text
+
+
+def test_a_failed_snapshot_write_preserves_the_previous_file(tmp_path):
+    store = Store(tmp_path / "docs", [])
+    original = {"searches": [], "scanned_at": "2026-11-09T10:00:00+01:00"}
+    store.save_latest(original)
+    with pytest.raises(UnicodeEncodeError):
+        store.save_latest({"name": "\ud800"})
+    assert store.load_latest() == original
+    assert [path.name for path in store.data.iterdir()] == ["latest.json"]
 
 
 def test_history_appends_only_when_the_price_changes_and_prunes_past_stays():
@@ -154,6 +166,13 @@ def test_old_alerts_sent_keeps_the_lowest_price_per_stay(tmp_path):
         }
     }
     assert "last_digest_date" not in loaded
+
+
+def test_partly_migrated_alert_state_remembers_flat_and_per_rule_prices(tmp_path):
+    store = Store(tmp_path / "docs", [])
+    first, second = "2026-12-04_2026-12-06", "2026-12-11_2026-12-13"
+    store.save_state({"alerts_sent": {"s": {first: 80_000, second: 90_000, "discounted": {first: 85_000}}}})
+    assert store.load_state()["alerts_sent"] == {"s": {first: 80_000, second: 90_000}}
 
 
 def test_latest_carries_alert_alert_match_and_no_tracked_notify_fields():

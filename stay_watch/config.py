@@ -132,9 +132,10 @@ def load_watch(path: Path) -> WatchConfig:
     if not path.is_file():
         raise ConfigError(f"missing config file {path}")
     raw = path.read_bytes()
-    text = raw.decode("utf-8")
     try:
-        data = json.loads(text)
+        data = json.loads(raw.decode("utf-8-sig"))
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{path.name}: expected UTF-8") from exc
     except json.JSONDecodeError as exc:
         raise ConfigError(f"{path.name}: not valid JSON") from exc
     if not isinstance(data, dict):

@@ -7,7 +7,8 @@ import pytest
 from stay_watch.config import WatchConfig, load_secrets
 from stay_watch.model import Catalog, OfferInfo, TrackedTrip, tracked_id
 from stay_watch.notify import MailError
-from stay_watch.service import RecordedFailure, execute_scan
+from stay_watch.profitroom import parse_availability
+from stay_watch.service import RecordedFailure, execute_scan, record_failure
 from stay_watch.store import Store, StoreError, history_group
 from tests.support import make_alert, make_quote, make_search, stay
 
@@ -150,6 +151,71 @@ def test_state_write_failure_leaves_history_and_delivery_untouched(tmp_path, mai
     monkeypatch.setattr(Store, "save_state", original)
     scan(tmp_path, 80_000)
     assert len(mailbox.messages) == 1
+
+
+def test_latest_revision_advances_only_after_history_is_written(tmp_path, mailbox, monkeypatch):
+    scan(tmp_path, 100_000, WatchConfig((SEARCH,), (), "old"))
+    store = saved(tmp_path)
+    original_latest = store.load_latest()
+    config = WatchConfig((SEARCH,), (), "new")
+
+    def fail_history(self, payload):
+        raise OSError("history disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Store, "save_history", fail_history)
+        with pytest.raises(OSError, match="history disk full"):
+            scan(tmp_path, 80_000, config)
+    assert store.load_latest() == original_latest
+    assert mailbox.messages == []
+
+    scan(tmp_path, 80_000, config)
+    assert store.load_latest()["config_revision"] == "new"
+    assert len(mailbox.messages) == 1
+
+
+def test_a_failed_outage_notification_is_retried_once_delivery_resumes(tmp_path, mailbox):
+    config = WatchConfig((make_search(),), ())
+    scan(tmp_path, 100_000, config)
+    mailbox.fail = True
+    for _ in range(3):
+        with pytest.raises(RecordedFailure):
+            scan(tmp_path, None, config)
+
+    mailbox.fail = False
+    for _ in range(2):
+        record_failure(saved(tmp_path), SECRETS, OSError("feed offline"), today=NOW.date())
+    assert [str(message["Subject"]) for message in mailbox.messages] == ["Stay Watch is failing"]
+    assert "4 times" in plain(mailbox.messages[0])
+
+    scan(tmp_path, 100_000, config)
+    assert str(mailbox.messages[-1]["Subject"]) == "Stay Watch recovered"
+    assert saved(tmp_path).load_state()["consecutive_failures"] == 0
+
+
+def test_a_damaged_failure_counter_preserves_known_alert_prices(tmp_path, mailbox):
+    store = saved(tmp_path)
+    sent = {"s": {FOUND.key: 100_000}}
+    store.save_state({"alerts_sent": sent, "consecutive_failures": "unknown"})
+    record_failure(store, SECRETS, OSError("feed offline"), today=NOW.date())
+    state = store.load_state()
+    assert state["consecutive_failures"] == 1
+    assert state["alerts_sent"] == sent
+    assert mailbox.messages == []
+
+
+def test_explicit_zero_inventory_is_a_successful_sellout_even_across_a_wide_search(tmp_path, mailbox):
+    class SoldOut(Quotes):
+        def quotes(self, found, adults, codes):
+            proposal = {"OfferID": 1, "RoomID": 1, "profileId": 1, "price": 100}
+            return parse_availability([{"proposals": [{"proposal": proposal, "roomCount": 0}]}], found)[0]
+
+    config = WatchConfig((make_search(),), ())
+    scan(tmp_path, 100_000, config)
+    store = saved(tmp_path)
+    execute_scan(config, SECRETS, store, SoldOut(None), NOW)
+    assert all(row["sold_out"] for row in store.load_latest()["searches"][0]["stays"])
+    assert store.load_state()["consecutive_failures"] == 0
 
 
 def test_tracked_price_changes_send_no_email(tmp_path, mailbox):

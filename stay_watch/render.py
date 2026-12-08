@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 
 from stay_watch.model import AlertHit, Catalog, Search, Stay, StayResult
+from stay_watch.rank import priced_results
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -63,9 +64,13 @@ def render_table(results: list[StayResult], catalog: Catalog, top: int | None) -
     if top is None:
         visible = results
     else:
-        visible = [result for result in results if result.best is not None][:top]
+        visible = priced_results(results, top)
     if not visible:
-        return "No stays in this window.\n"
+        if not results:
+            return "No stays in this window.\n"
+        if top == 0:
+            return "No stays selected.\n"
+        return "All stays in this window are sold out.\n"
     lines = ["Stay                     Nights  Total        A night    Room / meal / offer"]
     for result in visible:
         when = format_stay(result.stay)

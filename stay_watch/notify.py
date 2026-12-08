@@ -8,6 +8,7 @@ from email.message import EmailMessage
 
 from stay_watch.config import Secrets
 from stay_watch.model import AlertHit, Catalog, Search, Stay, StayResult
+from stay_watch.rank import priced_results
 from stay_watch.render import (
     alert_subject,
     describe,
@@ -107,8 +108,8 @@ def build_search_message(
     results: list[StayResult],
     catalog: Catalog,
 ) -> EmailMessage:
-    visible = results if search.top is None else [result for result in results if result.best is not None][: search.top]
-    priced = [result for result in visible if result.best is not None]
+    priced = priced_results(results, search.top)
+    visible = results if search.top is None else priced
     if priced:
         best = min(priced, key=lambda result: (result.best.price, result.stay.check_in))
         subject = f"Search: {format_stay(best.stay)} {format_pln(best.best.price)}"
@@ -116,7 +117,10 @@ def build_search_message(
         subject = "Search: no prices"
     plain_lines = [render_table(results, catalog, search.top).rstrip()]
     html_items = []
-    for result in priced:
+    for result in visible:
+        if result.best is None:
+            html_items.append(f"<li>{html.escape(format_stay(result.stay))} — sold out</li>")
+            continue
         offer, room, meal, cancel = describe(result, catalog)
         link = booking_url(secrets.slug, result.stay, search.adults)
         plain_lines.append(link)
@@ -128,9 +132,10 @@ def build_search_message(
             "</li>"
         )
     plain = "\n".join(plain_lines) + "\n"
+    listing = "<ul>" + "".join(html_items) + "</ul>" if html_items else f"<p>{html.escape(plain_lines[0])}</p>"
     body = (
         "<!DOCTYPE html><html><body style=\"font-family:sans-serif;color:#1c1915\">"
-        "<ul>" + "".join(html_items) + "</ul></body></html>"
+        + listing + "</body></html>"
     )
     return _message(secrets, subject, plain, body)
 

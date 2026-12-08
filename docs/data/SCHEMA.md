@@ -4,6 +4,8 @@
 
 `state.json` is written by the scanner. The dashboard does not read it.
 
+After three consecutive scan failures, `failure_notice_pending` stays true until the failure email is delivered or a scan recovers.
+
 `alerts_sent` is `{ "<search_id>": { "<stay_key>": <last emailed price in grosze> } }`. A stay is emailed again only when its new price is strictly lower than that remembered price by at least `again_cheaper_by`. An older file that still nests prices under rule ids is read by keeping the lowest price stored for each stay. `last_digest_date` is gone. There is no weekly digest. Tracked-trip state keeps `first_price` and `last_seen_price`.
 
 ## latest.json

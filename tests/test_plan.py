@@ -70,6 +70,10 @@ def test_a_window_that_is_already_over_has_no_stays():
     assert candidate_stays(search, date(2026, 12, 20)) == []
 
 
+def test_a_stay_longer_than_the_calendar_cannot_fit_in_the_window():
+    assert candidate_stays(make_search(nights=1_000_000_000)) == []
+
+
 def test_empty_must_include_keeps_every_check_in():
     search = make_search(
         window_start=date(2026, 12, 4),

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from stay_watch.model import Stay
+from stay_watch.model import Catalog, Stay
 from stay_watch.profitroom import (
     HttpResult,
     ProfitroomClient,
@@ -26,8 +26,6 @@ def test_fixture_cheapest_price_and_sold_out():
     offers = parse_offers(json.loads((FIXTURES / "offers.json").read_text(encoding="utf-8")))
     rooms = parse_rooms(json.loads((FIXTURES / "rooms.json").read_text(encoding="utf-8")))
     catalog_offers = offers
-    from stay_watch.model import Catalog
-
     catalog = Catalog(catalog_offers, rooms)
     dec, _skipped = parse_availability(
         json.loads((FIXTURES / "availability_2026-12-04_2026-12-06.json").read_text(encoding="utf-8")),
@@ -76,6 +74,20 @@ def test_offer_and_room_labels():
     assert offers[856556].name.startswith("Jesienny relaks")
     assert rooms[259790] == "Superior"
     assert rooms[210306] == "Apartament Family"
+
+
+def test_an_unknown_profile_does_not_inherit_another_rates_free_cancellation():
+    offers = parse_offers([{"id": 1, "profiles": [
+        {"profileId": 2, "params": {"cancelTime": 3, "cancelUnit": "days"}},
+    ]}])
+    assert offers[1].cancel_for(2) == "free until 3 days before"
+    assert offers[1].cancel_for(3) == "cancellation terms unavailable"
+
+
+@pytest.mark.parametrize("parse", [parse_offers, parse_rooms])
+def test_a_fractional_catalog_id_cannot_overwrite_another_listing(parse):
+    with pytest.raises(ProfitroomError):
+        parse([{"id": 1}, {"id": 1.5}])
 
 
 def test_money_and_names_from_minimal_payloads():
@@ -151,11 +163,34 @@ def test_no_valid_quotes_from_a_non_empty_list_is_an_error():
 @pytest.mark.parametrize("money", [
     {"amount": "NaN", "currency": "PLN"},
     {"amount": 100, "currency": "EUR"},
-], ids=["not-a-number", "foreign-currency"])
+    {"amount": "-0.001", "currency": "PLN"},
+], ids=["not-a-number", "foreign-currency", "negative-amount"])
 def test_invalid_money_skips_only_its_proposal(field, money):
     invalid = _item(price=100)
     invalid["proposal"][field] = money
     quotes, skipped = parse_availability([{"proposals": [invalid, _item(price=500)]}], STAY)
+    assert [quote.price for quote in quotes] == [50_000]
+    assert skipped == 1
+
+
+def test_zero_inventory_is_sold_out_and_negative_inventory_is_invalid():
+    unavailable = _item(price=10, rooms=0)
+    quotes, skipped = parse_availability([{"proposals": [unavailable]}], STAY)
+    catalog = Catalog({}, {})
+    assert rank_search(make_search(), [STAY], {STAY.key: quotes}, catalog)[0].best is None
+    assert skipped == 0
+    quotes, skipped = parse_availability(
+        [{"proposals": [unavailable, _item(price=15, rooms=-1), _item(price=500, rooms=None)]}], STAY
+    )
+    best = rank_search(make_search(), [STAY], {STAY.key: quotes}, catalog)[0].best
+    assert best is not None and best.price == 50_000
+    assert skipped == 1
+
+
+def test_a_malformed_stay_cannot_win_over_a_quote_for_the_requested_dates():
+    quotes, skipped = parse_availability(
+        [{"proposals": [_item(price=100, stay="different dates"), _item(price=500, stay=False)]}], STAY
+    )
     assert [quote.price for quote in quotes] == [50_000]
     assert skipped == 1
 

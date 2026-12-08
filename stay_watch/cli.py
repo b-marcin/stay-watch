@@ -10,7 +10,7 @@ from stay_watch.clock import now_warsaw
 from stay_watch.config import ConfigError, Secrets, load_secrets, load_watch, parse_weekday_token
 from stay_watch.guard import check_public
 from stay_watch.model import Search
-from stay_watch.profitroom import FixtureClient, ProfitroomClient
+from stay_watch.profitroom import FixtureClient, ProfitroomClient, ProfitroomError
 from stay_watch.service import RecordedFailure, execute_scan, execute_search, public_error, record_failure
 from stay_watch.store import Store
 
@@ -96,8 +96,9 @@ def _search(args: argparse.Namespace) -> int:
         alert=None,
     )
     client = _client(args.fixtures, secrets)
+    today = _moment(args.now).date()
     try:
-        execute_search(search, secrets, client, args.email, _moment(args.now).date())
+        execute_search(search, secrets, client, args.email, today)
     except Exception as exc:
         print(f"search failed: {public_error(exc, secrets.slug)}", file=sys.stderr)
         return 1
@@ -117,21 +118,25 @@ def _check(args: argparse.Namespace) -> int:
 def _moment(raw: str | None) -> datetime:
     if not raw:
         return now_warsaw()
-    moment = datetime.fromisoformat(raw)
-    if moment.tzinfo is not None:
-        return moment
+    try:
+        moment = datetime.fromisoformat(raw)
+    except ValueError as exc:
+        raise ConfigError("--now must be an ISO timestamp") from exc
     try:
         zone = ZoneInfo("Europe/Warsaw")
     except ZoneInfoNotFoundError:
-        zone = datetime.now().astimezone().tzinfo
-    return moment.replace(tzinfo=zone)
+        return moment.astimezone()
+    return moment.replace(tzinfo=zone) if moment.tzinfo is None else moment.astimezone(zone)
 
 
 def _client(fixtures: Path | None, secrets: Secrets) -> ProfitroomClient | FixtureClient:
     if fixtures is not None:
         if not fixtures.is_dir():
             raise ConfigError(f"fixtures directory not found: {fixtures}")
-        return FixtureClient(fixtures)
+        try:
+            return FixtureClient(fixtures)
+        except (OSError, ValueError, ProfitroomError) as exc:
+            raise ConfigError(f"could not read fixtures: {exc}") from exc
     return ProfitroomClient(secrets.slug)
 
 

@@ -22,6 +22,14 @@ def test_config_revision_matches_git_blob_identity(tmp_path, newline):
     assert load_watch(path).revision == git_revision
 
 
+def test_config_with_a_utf8_bom_keeps_its_original_blob_revision(tmp_path):
+    raw = '{"version":2}'.encode('utf-8-sig')
+    path = tmp_path / 'config.json'
+    path.write_bytes(raw)
+    revision = subprocess.check_output(['git', 'hash-object', '--stdin'], input=raw).decode().strip()
+    assert load_watch(path).revision == revision
+
+
 def test_scan_publishes_the_configuration_it_evaluated(tmp_path):
     path = tmp_path / 'config.json'
     path.write_text(

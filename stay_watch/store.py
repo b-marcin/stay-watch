@@ -7,6 +7,7 @@ import re
 from collections.abc import Sequence
 from datetime import date, datetime
 from pathlib import Path
+from uuid import uuid4
 
 from stay_watch.config import WEEKDAY_NAMES
 from stay_watch.model import (
@@ -133,15 +134,12 @@ def flatten_alerts_sent(sent: object) -> dict:
         if not isinstance(bucket, dict):
             continue
         stays: dict[str, int] = {}
-        if any(isinstance(value, dict) for value in bucket.values()):
-            for rule_bucket in bucket.values():
-                if not isinstance(rule_bucket, dict):
-                    continue
-                for stay_key, price in rule_bucket.items():
+        for key, value in bucket.items():
+            if isinstance(value, dict):
+                for stay_key, price in value.items():
                     _keep_lower(stays, stay_key, price)
-        else:
-            for stay_key, price in bucket.items():
-                _keep_lower(stays, stay_key, price)
+            else:
+                _keep_lower(stays, key, value)
         if stays:
             flat[str(search_id)] = stays
     return flat
@@ -427,11 +425,15 @@ class Store:
         return loaded if isinstance(loaded, dict) else {}
 
     def load_state(self) -> dict:
-        loaded = self._read("state.json")
+        loaded = self._read("state.json", missing={})
         if not isinstance(loaded, dict):
-            return default_state()
+            raise StoreError("docs/data/state.json must be an object")
         state = default_state()
         state.update(loaded)
+        try:
+            state["consecutive_failures"] = max(0, int(state["consecutive_failures"] or 0))
+        except (ValueError, TypeError, OverflowError):
+            state["consecutive_failures"] = 0
         state["alerts_sent"] = flatten_alerts_sent(state.get("alerts_sent"))
         state.pop("last_digest_date", None)
         if not isinstance(state.get("alert_baselines"), dict):
@@ -465,17 +467,24 @@ class Store:
                 payload["tracked"] = prune_tracked_state(raw if isinstance(raw, dict) else {}, today, tracked)
         self._write("state.json", payload)
 
-    def _read(self, name: str) -> dict | None:
+    def _read(self, name: str, *, missing: dict | None = None) -> dict | None:
         path = self.data / name
-        if not path.is_file():
-            return None
         try:
             return json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
+        except FileNotFoundError:
+            return missing
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise StoreError(f"docs/data/{name} is not valid JSON") from exc
 
     def _write(self, name: str, payload: dict) -> None:
         self.data.mkdir(parents=True, exist_ok=True)
         clean = redact(payload, self.terms)
         text = json.dumps(clean, ensure_ascii=False, indent=2) + "\n"
-        (self.data / name).write_text(text, encoding="utf-8")
+        temporary = self.data / f".{name}.{uuid4().hex}.tmp"
+        stream = temporary.open("x", encoding="utf-8")
+        try:
+            with stream:
+                stream.write(text)
+            temporary.replace(self.data / name)
+        finally:
+            temporary.unlink(missing_ok=True)

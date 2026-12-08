@@ -13,12 +13,12 @@ def candidate_stays(search: Search, today: date | None = None) -> list[Stay]:
     window_end is the latest check-out. An empty must_include keeps every
     check-in still in range.
     """
-    if search.nights < 1:
-        return []
-    last_check_in = search.window_end - timedelta(days=search.nights)
     start = search.window_start
     if today is not None and today > start:
         start = today
+    if not 1 <= search.nights <= (search.window_end - start).days:
+        return []
+    last_check_in = search.window_end - timedelta(days=search.nights)
     stays: list[Stay] = []
     day = start
     while day <= last_check_in:

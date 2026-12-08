@@ -72,7 +72,10 @@ def _money(value: object, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise ProfitroomError(f"bad {field}")
     try:
-        grosze = (Decimal(str(value)) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        amount = Decimal(str(value))
+        if not amount.is_finite() or amount < 0:
+            raise ProfitroomError(f"bad {field}")
+        grosze = (amount * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         return int(grosze)
     except (ArithmeticError, ValueError) as exc:
         raise ProfitroomError(f"bad {field}") from exc
@@ -119,14 +122,17 @@ def _parse_quote(item: object, stay: Stay) -> Quote | None:
     except ProfitroomError:
         return None
     raw_stay = proposal.get("stay")
-    if isinstance(raw_stay, dict):
-        if raw_stay.get("from") != stay.check_in.isoformat() or raw_stay.get("to") != stay.check_out.isoformat():
-            return None
+    if raw_stay is not None and (
+        not isinstance(raw_stay, dict)
+        or raw_stay.get("from") != stay.check_in.isoformat()
+        or raw_stay.get("to") != stay.check_out.isoformat()
+    ):
+        return None
     if "roomCount" not in item or item.get("roomCount") is None:
         rooms_left = None
     else:
         rooms_left = _as_int(item.get("roomCount"))
-        if rooms_left is None:
+        if rooms_left is None or rooms_left < 0:
             return None
     return Quote(
         stay=stay,
@@ -207,10 +213,9 @@ def parse_offers(payload: object) -> dict[int, OfferInfo]:
     for item in payload:
         if not isinstance(item, dict) or "id" not in item:
             raise ProfitroomError("offer is missing an id")
-        try:
-            offer_id = int(item["id"])
-        except (TypeError, ValueError) as exc:
-            raise ProfitroomError("offer id is not a number") from exc
+        offer_id = _as_int(item["id"])
+        if offer_id is None:
+            raise ProfitroomError("offer id is not an integer")
         name = _name_from_translations(item.get("translations")) or f"offer {offer_id}"
         attributes = item.get("attributes") if isinstance(item.get("attributes"), dict) else {}
         profiles = item.get("profiles") if isinstance(item.get("profiles"), list) else []
@@ -218,16 +223,14 @@ def parse_offers(payload: object) -> dict[int, OfferInfo]:
         for profile in profiles:
             if not isinstance(profile, dict) or "profileId" not in profile:
                 continue
-            try:
-                profile_id = int(profile["profileId"])
-            except (TypeError, ValueError):
+            profile_id = _as_int(profile["profileId"])
+            if profile_id is None:
                 continue
             labels.append((profile_id, cancel_label(profile)))
-        fallback = labels[0][1] if labels else "no free cancellation"
         offers[offer_id] = OfferInfo(
             name=name,
             meal_plan_label=meal_plan_label(attributes.get("mealPlanType")),
-            cancel_label=fallback,
+            cancel_label="cancellation terms unavailable",
             profile_cancels=tuple(labels),
         )
     return offers
@@ -240,10 +243,9 @@ def parse_rooms(payload: object) -> dict[int, str]:
     for item in payload:
         if not isinstance(item, dict) or "id" not in item:
             raise ProfitroomError("room is missing an id")
-        try:
-            room_id = int(item["id"])
-        except (TypeError, ValueError) as exc:
-            raise ProfitroomError("room id is not a number") from exc
+        room_id = _as_int(item["id"])
+        if room_id is None:
+            raise ProfitroomError("room id is not an integer")
         gallery = item.get("gallery") if isinstance(item.get("gallery"), dict) else {}
         title = gallery.get("title")
         name = _name_from_translations(item.get("translations"))
