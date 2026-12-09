@@ -120,6 +120,12 @@
         107600,
         "Cena dnia - oferta elastyczna",
         "Standard Room"
+      ],
+      [
+        "2026-12-09T06:54:22+01:00",
+        109000,
+        "Cena dnia - oferta elastyczna",
+        "Standard Room"
       ]
     ],
     "2026-12-18_2026-12-20": [
@@ -276,6 +282,12 @@
       [
         "2026-12-08T19:44:17+01:00",
         109300,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-09T06:54:22+01:00",
+        110600,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -1004,6 +1016,12 @@
         130700,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-09T06:54:22+01:00",
+        135200,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-02-20_2027-02-22": [
@@ -1642,6 +1660,12 @@
       [
         "2026-12-08T19:44:17+01:00",
         145900,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-09T06:54:22+01:00",
+        150400,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
