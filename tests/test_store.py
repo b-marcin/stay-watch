@@ -24,7 +24,7 @@ def test_unknown_offer_and_room_use_fallback_labels():
     quote = make_quote(1000, offer_id=123, room_id=456)
     result = StayResult(stay("2026-12-04", "2026-12-06"), quote, 1)
     catalog = Catalog({}, {})
-    assert describe(result, catalog) == ("Offer 123", "Room 456", "other", "no free cancellation")
+    assert describe(result, catalog) == ("Offer 123", "Room 456", "other", "cancellation terms unavailable")
     described = describe_quote(catalog, result)
     assert described["offer_name"] == "Offer 123"
     assert described["room_name"] == "Room 456"

@@ -71,6 +71,11 @@ class Secrets:
     smtp_host: str
     smtp_port: int
     dry_run: bool
+    has_name_terms: bool = True
+
+    def require_public_terms(self) -> None:
+        if not self.has_name_terms or not self.terms:
+            raise ConfigError("HOTEL_NAME_TERMS must contain a nonblank hotel name stem")
 
 
 @dataclass(frozen=True)
@@ -125,6 +130,7 @@ def load_secrets(env: dict[str, str] | None = None) -> Secrets:
         smtp_host=host,
         smtp_port=port,
         dry_run=(source.get("DRY_RUN") or "").strip() == "1",
+        has_name_terms=any(item.strip() for item in raw_terms.split(",")),
     )
 
 
@@ -231,7 +237,9 @@ def _parse_tracked(item: object, path: str) -> TrackedTrip:
     codes = tuple(_string_list(raw["codes"], f"{path}.codes")) if "codes" in raw else ()
     added = _parse_date(raw.get("added"), f"{path}.added")
     expected = tracked_id(check_in, check_out, adults, codes)
-    if "id" in raw and raw["id"] != expected:
+    # Accept a legacy id only when it was derived from these exact trip fields.
+    legacy = f"{check_in}_{check_out}_a{adults}_c{'-'.join(codes)}" if codes else expected
+    if "id" in raw and raw["id"] not in (expected, legacy):
         _fail(f"{path}.id", f"expected {expected}")
     return TrackedTrip(
         id=expected,
@@ -249,14 +257,14 @@ def _parse_price_alert(value: object, path: str) -> PriceAlert | None:
     if "under" not in raw:
         _fail(f"{path}.under", "missing")
     under = _pln(raw.get("under"), f"{path}.under")
-    if "again_cheaper_by" not in raw or raw["again_cheaper_by"] is None:
+    if "again_cheaper_by" not in raw:
         margin = 0
     else:
         margin = _whole_pln(raw["again_cheaper_by"], f"{path}.again_cheaper_by", minimum=0)
     recent_low = False
     discounted = False
     drop_pct = None
-    if "require" in raw and raw["require"] is not None:
+    if "require" in raw:
         require = _object(raw["require"], f"{path}.require")
         if "recent_low" in require:
             recent_low = _bool(require["recent_low"], f"{path}.require.recent_low")
@@ -299,7 +307,10 @@ def _parse_date(value: object, path: str) -> date:
     if not isinstance(value, str):
         _fail(path, "not a date")
     try:
-        return date.fromisoformat(value)
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() != value:
+            _fail(path, "expected YYYY-MM-DD")
+        return parsed
     except ValueError:
         _fail(path, "not a date")
 
@@ -364,4 +375,3 @@ def _list(value: object, path: str) -> list:
 
 def _fail(path: str, message: str) -> None:
     raise ConfigError(f"{path}: {message}")
-

@@ -1,65 +1,299 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const {createHash} = require('node:crypto');
 const test = require('node:test');
-const vm = require('node:vm');
+const {page, connected, fixture, key, original, response, revision} = require('./dashboard-harness.cjs');
+const {heatTier, isUnder} = require('../docs/js/domain.js');
+const docs = path.resolve(__dirname, '../docs');
+const booked = app => app.nodes().find(n => n.tag === 'a' && n.textContent === 'Book');
+const history = price => ({group: {[key]: [['2026-12-11T09:00:00Z', price, null, null]]}});
 
-const html = fs.readFileSync(path.join(__dirname, '../docs/index.html'), 'utf8');
-const pure = html.match(/<script id="pure">([\s\S]*?)<\/script>/)[1];
-const dashboard = vm.createContext({});
-vm.runInContext(pure, dashboard);
-
-test('an older configuration scan cannot complete a pending edit', () => {
-  assert.equal(dashboard.pollDecision(1000, 21000, 'saved-config', 'previous-config'), 'waiting');
+test('a cold load cannot mix the latest config with an earlier priced stay', async () => {
+  const app = await connected({...original, from: '2027-02-05', to: '2027-02-07', adults: 3,
+                               codes: ['NEW'], alert: {under: 700}});
+  assert.equal(app.state.latest, null);
+  assert.match(app.get('app').textContent, /Awaiting scan/);
+  assert.match(app.get('app').textContent, /700/);
+  assert.equal(booked(app), undefined);
+  assert.equal(app.fields('track|s|' + key).length, 0);
+  assert.equal(app.timers.size, 1);
+  assert.ok(app.repo.reads.every(r => r.ref === app.repo.head));
+  app.repo.snapshot.config_revision = revision(app.repo.config);
+  await app.refresh();
+  assert.equal(app.state.latest, null, 'even a matching hash cannot legitimize inconsistent occupancy');
 });
 
-test('only the saved configuration revision completes its pending edit', () => {
-  assert.equal(dashboard.pollDecision(1000, 21000, 'saved-config', 'saved-config'), 'done');
+test('tracking uses the displayed dates, party and promo codes and aborts if the context changed', async () => {
+  const app = await connected();
+  assert.ok(booked(app));
+  app.repo.config.searches[0].adults = 4;
+  await app.field('track|s|' + key).dispatch();
+  assert.equal(app.repo.writes.length, 0);
+  assert.match(app.get('notes').textContent, /Stay changed/);
+  app.repo.config.searches[0].adults = 2;
+  await app.field('track|s|' + key).dispatch();
+  const trip = app.repo.config.tracked[0];
+  assert.equal(trip.adults, 2);
+  assert.equal(trip.check_in, original.from);
+  assert.equal(trip.check_out, original.to);
+  assert.equal(booked(app), undefined);
 });
 
-test('a legacy scan without a config revision does not complete an edit', () => {
-  assert.equal(dashboard.pollDecision(1000, 21000, 'saved-config', null), 'waiting');
-});
-
-test('a missing save receipt cannot complete against an unrelated scan', () => {
-  assert.equal(dashboard.pollDecision(1000, 21000, null, 'previous-config'), 'waiting');
-});
-
-test('a pending edit times out if its revision never appears', () => {
-  assert.equal(dashboard.pollDecision(1000, 601000, 'saved-config', 'previous-config'), 'gave-up');
-});
-
-test('the save and polling flow waits for the saved config before publishing results', async () => {
-  let nextScan = { scanned_at: '2026-11-11T12:00:00Z', config_revision: 'previous-config', searches: [] };
-  let scheduled = 0;
-  let historyRefreshes = 0;
-  const page = vm.createContext({
-    sampleName: null,
-    state: { busy: false, held: {}, latest: { scanned_at: '2026-11-11T09:00:00Z' } },
-    requireConnected: () => true,
-    renderApp: () => {},
-    commitChange: async () => ({ config: { version: 1 }, changed: true, revision: 'saved-config' }),
-    schedulePoll: () => { scheduled += 1; },
-    readCopy: async () => ({ missing: false, body: nextScan }),
-    refreshHistory: async () => { historyRefreshes += 1; },
+test('a 409 cannot re-enable a disabled alert, and the draft survives', async () => {
+  const app = await connected(original, repo => {
+    repo.config.searches[0].alert = null;
+    return response({}, 409);
   });
-  vm.runInContext(pure, page);
-  for (const name of ['runEdit', 'startPending', 'pollTick']) {
-    const source = html.match(new RegExp(`^  (?:async )?function ${name}\\([^)]*\\) \\{[\\s\\S]*?^  \\}`, 'm'));
-    assert.ok(source, `shipped ${name} function is available`);
-    vm.runInContext(source[0], page);
+  app.field('edit|s').dispatch();
+  const discount = app.field('ed|discounted');
+  discount.checked = true;
+  discount.dispatch('change');
+  await app.submit();
+  assert.equal(app.repo.writes.length, 1);
+  assert.equal(app.repo.config.searches[0].alert, null);
+  assert.equal(app.field('ed|discounted').checked, true);
+  assert.match(app.get('notes').textContent, /Alert changed/);
+});
+
+test('same-field edits and deleted searches conflict while disjoint edits merge on retry', async () => {
+  for (const change of ['name', 'deleted', 'other']) {
+    const app = await connected(original, repo => {
+      if (repo.writes.length > 1) return;
+      if (change === 'deleted') repo.config.searches = [];
+      else repo.config.searches[0][change] = 'Server value';
+      return response({}, 409);
+    });
+    app.field('edit|s').dispatch();
+    app.type('ed|name', 'Local value');
+    await app.submit();
+    if (change === 'other') {
+      assert.equal(app.repo.writes.length, 2);
+      assert.equal(app.repo.config.searches[0].other, 'Server value');
+      assert.equal(app.repo.config.searches[0].name, 'Local value');
+    } else {
+      assert.equal(app.repo.writes.length, 1);
+      assert.equal(app.field('ed|name').value, 'Local value');
+      assert.match(app.get('notes').textContent, /changed elsewhere/);
+    }
   }
+});
 
-  await page.runEdit('search|holiday', () => {}, 'Edit search');
-  assert.equal(page.state.pending.revision, 'saved-config');
-  await page.pollTick();
-  assert.equal(page.state.latest.scanned_at, '2026-11-11T09:00:00Z');
-  assert.equal(page.state.pending.revision, 'saved-config');
-  assert.equal(scheduled, 2);
+test('in-flight submission disables input, cancel and navigation until its receipt', async () => {
+  const slow = Promise.withResolvers();
+  const app = await connected(original, () => slow.promise);
+  app.field('edit|s').dispatch();
+  app.type('ed|name', 'First');
+  const save = app.submit();
+  for (const id of ['ed|name', 'ed|cancel', 'ed|discounted', 'ed|adults|+', 'add']) {
+    assert.equal(app.field(id).disabled, true, id);
+  }
+  slow.resolve();
+  await save;
+  assert.equal(app.repo.config.searches[0].name, 'First');
+  assert.equal(app.fields('ed|name').length, 0);
+});
 
-  nextScan = { ...nextScan, config_revision: 'saved-config' };
-  await page.pollTick();
-  assert.equal(page.state.pending, null);
-  assert.equal(page.state.latest.config_revision, 'saved-config');
-  assert.equal(historyRefreshes, 1);
+test('cancelled creation makes no writes and each saved creation opens its own tab and writes once', async () => {
+  const app = await connected();
+  app.field('add').dispatch();
+  assert.equal(app.fields('ed|delete').length, 0);
+  app.field('ed|cancel').dispatch();
+  assert.equal(app.repo.writes.length, 0);
+  assert.equal(app.state.config.searches.length, 1);
+  assert.equal(app.timers.size, 0);
+  for (const count of [2, 3, 4]) {
+    app.field('add').dispatch();
+    const id = app.state.editing;
+    assert.equal(app.state.active, id);
+    app.type('ed|name', 'New trip ' + count);
+    await app.submit();
+    assert.equal(app.repo.writes.length, count - 1);
+    assert.equal(app.repo.config.searches.at(-1).id, id);
+    assert.equal(app.repo.config.searches.at(-1).name, 'New trip ' + count);
+    assert.equal(app.repo.config.searches.at(-1).from, '2026-12-11');
+  }
+});
+
+test('returning to the same config bytes waits for a new scan, even across a reload', async () => {
+  const app = await connected();
+  for (const value of ['1250', '1200']) {
+    app.field('edit|s').dispatch();
+    app.type('ed|under', value);
+    await app.submit();
+  }
+  assert.equal(app.state.pending.revision, app.repo.snapshot.config_revision);
+  await app.refresh();
+  assert.equal(app.state.latest, null);
+  const reopened = page(app.repo.network);
+  await reopened.ready;
+  assert.equal(reopened.state.latest, null);
+  app.repo.snapshot.scanned_at = '2026-12-11T12:01:00Z';
+  delete app.repo.snapshot.config_revision;
+  await app.refresh();
+  assert.ok(app.state.pending);
+  app.repo.snapshot.config_revision = revision(app.repo.config);
+  await app.refresh();
+  assert.ok(booked(app));
+  assert.equal(app.state.pending, null);
+  assert.equal(app.timers.size, 0);
+});
+
+test('a scan cannot finish the wrong edit, and polling stops after ten minutes', async () => {
+  const app = await connected();
+  app.field('edit|s').dispatch();
+  app.type('ed|name', 'Changed');
+  await app.submit();
+  app.repo.snapshot.scanned_at = '2026-12-11T12:02:00Z';
+  const timer = [...app.timers.values()][0];
+  await timer();
+  assert.equal(app.state.latest, null);
+  app.state.pending.since = Date.now() - 600001;
+  await app.refresh();
+  assert.equal(app.timers.size, 0);
+  assert.match(app.get('app').textContent, /Still waiting/);
+  app.repo.snapshot.config_revision = revision(app.repo.config);
+  await app.refresh();
+  assert.ok(booked(app));
+});
+
+test('a missing PUT receipt falls back to the exact encoded configuration identity', async () => {
+  const app = await connected(original, () => response({}));
+  app.field('edit|s').dispatch();
+  app.type('ed|name', 'Łódź');
+  await app.submit();
+  assert.equal(app.state.pending.revision, revision(app.repo.writes[0]));
+  assert.notEqual(app.state.pending.revision, app.repo.snapshot.config_revision);
+});
+
+test('visibility refreshes a stale scan and shows a failed attempt separately', async () => {
+  const app = await connected();
+  app.repo.snapshot.last_attempt = {at: '2026-12-11T11:00:00Z', status: 'unavailable'};
+  await app.events.visibilitychange();
+  assert.match(app.get('notes').textContent, /Latest scan unavailable.*last successful/);
+  assert.equal(app.state.latest.scanned_at, '2026-12-11T10:00:00Z');
+});
+
+test('history follows the accepted scan, never a held or invalid copy', async () => {
+  const app = await connected();
+  app.repo.history = history(90000);
+  await app.refresh();
+  assert.deepEqual(app.state.history, app.repo.history);
+  app.repo.apiError = 503;
+  app.repo.snapshot.scanned_at = '2026-12-11T11:00:00Z';
+  app.repo.snapshot.searches[0].stays[0].price = 80000;
+  app.repo.snapshot.searches[0].stays[0].per_night = 40000;
+  app.repo.history = history(80000);
+  const bytes = JSON.stringify(app.repo.history);
+  app.repo.snapshot.history_revision = createHash('sha256').update(bytes).digest('hex');
+  await app.refresh();
+  assert.equal(app.state.history.group[key].at(-1)[1], 80000);
+  app.repo.history = history(90000);
+  await app.refresh();
+  assert.deepEqual(app.state.history, {});
+  assert.equal(app.state.historyFailed, true);
+  delete app.repo.snapshot.history_revision;
+  await app.refresh();
+  assert.equal(app.state.historyFailed, true, 'legacy price mismatch');
+  app.repo.historyStatus = 503;
+  await app.refresh();
+  assert.deepEqual(app.state.history, {});
+  assert.ok(booked(app));
+});
+
+test('bad rows do not crash the page and a failed fallback retains the previous full snapshot', async () => {
+  const app = await connected();
+  app.repo.apiError = 503;
+  app.repo.snapshot.searches[0].stays = [null];
+  await app.load();
+  assert.ok(booked(app));
+  assert.equal(app.state.error, true);
+  const cold = page(app.repo.network);
+  await cold.ready;
+  assert.equal(cold.state.error, true);
+  assert.equal(cold.state.latest, null);
+});
+
+test('unknown or different published repository blocks fallback without a Pages request', async () => {
+  for (const host of ['owner.github.io', 'custom.example']) {
+    const repo = fixture();
+    repo.apiError = 503;
+    const app = page(repo.network, null, host, 'owner/alternate');
+    await app.ready;
+    assert.equal(app.state.error, true);
+    assert.equal(repo.reads.length, 0);
+    assert.equal(app.state.latest, null);
+  }
+});
+
+test('switching repositories discards a late response from the previous connection', async () => {
+  const slow = Promise.withResolvers();
+  const old = fixture();
+  const next = fixture();
+  next.config.searches[0].name = 'New';
+  next.snapshot.config_revision = revision(next.config);
+  const app = page(async (url, opts) => {
+    if (url.includes('/owner/old/')) {
+      await slow.promise;
+      return old.network(url, opts);
+    }
+    return next.network(url, opts);
+  }, null, 'owner.github.io', 'owner/old');
+  app.get('repo').value = 'owner/new';
+  await app.get('ghSave').dispatch();
+  slow.resolve();
+  await app.ready;
+  assert.equal(app.state.repo, 'owner/new');
+  assert.equal(app.state.config.searches[0].name, 'New');
+  assert.ok(booked(app));
+});
+
+test('a price below the amount can still fail an additional alert filter', () => {
+  const stay = {price: 60000, alert_match: false};
+  assert.equal(heatTier(stay, 120000, 1200), 'under');
+  assert.equal(isUnder(stay, 1200), false);
+});
+
+for (const sample of fs.readdirSync(path.join(docs, 'data-samples'))) {
+  test('sample renders offline: ' + sample, async () => {
+    const app = page(async file => {
+      const fixture = path.join(docs, file);
+      return fs.existsSync(fixture) ? response(fs.readFileSync(fixture, 'utf8')) : response(null, 404);
+    }, sample);
+    await app.ready;
+    assert.equal(app.state.error, sample === 'broken');
+    if (!['broken', 'firstrun'].includes(sample)) assert.ok(app.state.latest);
+  });
+}
+
+test('a late read of the previous commit cannot cancel a more recent edit', async () => {
+  const app = await connected();
+  const old = structuredClone(app.repo.config);
+  app.field('edit|s').dispatch();
+  app.type('ed|name', 'Second version');
+  await app.submit();
+  const expected = app.state.pending.revision;
+  app.repo.config = old;
+  app.repo.committed = '2026-12-11T09:00:00Z';
+  await app.refresh();
+  assert.equal(app.state.pending.revision, expected);
+  assert.equal(app.state.config.searches[0].name, 'Second version');
+  assert.equal(booked(app), undefined);
+});
+
+test('expanded rows draw their verified history and release observers on close and reload', async () => {
+  const app = await connected();
+  app.repo.history = history(90000);
+  await app.refresh();
+  const row = () => app.nodes().find(n => n.attrs['data-row'] === 's|' + key);
+  row().dispatch();
+  assert.equal(app.observers.size, 1);
+  assert.ok(app.nodes().some(n => n.tag === 'svg' && n.attrs['aria-label']?.includes('Price history')));
+  row().dispatch();
+  assert.equal(app.observers.size, 0);
+  row().dispatch();
+  await app.load();
+  assert.equal(app.observers.size, 1);
+  row().dispatch();
+  assert.equal(app.observers.size, 0);
 });

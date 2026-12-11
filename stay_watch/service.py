@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime
 
 from stay_watch.alerts import evaluate
 from stay_watch.config import Secrets, WatchConfig
+from stay_watch.delivery import Delivery, RecordedFailure
 from stay_watch.guard import PublicFilesError, check_tree
-from stay_watch.model import Catalog, Search, Stay, StayResult
+from stay_watch.model import AlertHit, Catalog, Search
 from stay_watch.notify import (
     MailError,
     build_alert_message,
@@ -19,168 +19,157 @@ from stay_watch.notify import (
     deliver,
 )
 from stay_watch.plan import candidate_stays
-from stay_watch.profitroom import FixtureClient, ProfitroomClient
-from stay_watch.rank import cheapest, rank_search, select_quotes
-from stay_watch.render import describe, display_name, render_table
+from stay_watch.rank import rank_search
+from stay_watch.render import display_name, render_table
+from stay_watch.scan import QuoteSource, Scan, collect, observations
 from stay_watch.store import (
     Store,
+    advance_history,
     alert_baseline_key,
     build_latest,
     had_availability,
     history_group,
     last_recorded_price,
-    prune_alert_baselines,
-    update_history,
+    prune_alerts_sent,
 )
 from stay_watch.tracked import remember_tracked
 
-# A handful of empty stays is a real sell-out. A wide empty feed, after a run
-# that still had prices, is treated as a broken feed.
-EMPTY_FEED_MIN = 5
+
+def _alerts(scan: Scan, state: dict, history: dict) -> tuple[list[AlertHit], dict]:
+    """History owns normal comparisons. Retain only undelivered drop references."""
+    hits = []
+    held = {}
+    for search, ranked in scan.searches:
+        if search.alert is None:
+            continue
+        group = history_group(search.adults, search.codes, search.offer_filter, search.room_filter)
+        context = alert_baseline_key(search)
+        previous = {
+            result.stay.key: last_recorded_price(history.get(group, {}).get(result.stay.key, []))
+            for result in ranked
+        }
+        previous.update(state["alert_baselines"].get(context, {}))
+        matched, _ = evaluate(
+            search, ranked, previous, state["alerts_sent"],
+            state.get("unconfirmed_alerts", {}).get(search.id),
+        )
+        if search.alert.drop_pct is not None and matched:
+            held[context] = {hit.stay_result.stay.key: hit.previous_price for hit in matched}
+        hits.extend(matched)
+    return hits, held
 
 
-class RecordedFailure(Exception):
-    """Failure count is already saved. The caller must not count it again."""
+def _tracked(scan: Scan, state: dict, history: dict, previous: dict | None) -> dict:
+    entries = {}
+    for trip, result in scan.tracked:
+        existing = state["tracked"].get(trip.id)
+        if existing is None and trip.codes and previous:
+            # Only migrate a delimited legacy key when the old snapshot proves
+            # which codes owned it. Otherwise start a new tracking period.
+            for row in previous.get("tracked", []):
+                if (row.get("key") == trip.stay.key and row.get("adults") == trip.adults
+                        and row.get("codes") == list(trip.codes) and row.get("added") == trip.added.isoformat()):
+                    existing = state["tracked"].get(row["id"])
+                    break
+        rows = history.get(history_group(trip.adults, trip.codes), {}).get(trip.stay.key, [])
+        entries[trip.id] = remember_tracked(trip, result, existing, rows)
+    return entries
 
 
 def execute_scan(
     config: WatchConfig,
     secrets: Secrets,
     store: Store,
-    client: ProfitroomClient | FixtureClient,
+    client: QuoteSource,
     now: datetime,
 ) -> None:
+    secrets.require_public_terms()
     today = now.date()
-    previous_latest = store.load_latest()
-    search_jobs, tracked_jobs = _fetch_plan(config, today)
-    catalog = client.catalog() if search_jobs or tracked_jobs else Catalog({}, {})
-    fetched: dict[tuple[str, int, tuple[str, ...]], list] = {}
-    for stay, adults, codes in [*search_jobs, *tracked_jobs]:
-        fetched[(stay.key, adults, codes)] = client.quotes(stay, adults, codes)
-
+    previous = store.load_latest()
     history = store.load_history()
     state = store.load_state()
-    old_failures = state["consecutive_failures"]
-    had_prices = bool(state.get("seen_prices")) or had_availability(previous_latest) or any(
-        quote.rooms_left != 0 for quotes in fetched.values() for quote in quotes
-    )
-    # Tracked trips count toward a broken feed only when the searches fetched nothing.
-    feed_count = len(search_jobs) if search_jobs else len(tracked_jobs)
-    suspected = feed_count >= EMPTY_FEED_MIN and not any(fetched.values()) and had_prices
-    sent = state.get("alerts_sent") or {}
-    baselines = prune_alert_baselines(state.get("alert_baselines"), today, config.searches)
-    held_baselines: dict = {}
-    next_baselines: dict = {}
-    ranked_by_search: list[tuple[Search, list]] = []
-    hits = []
-    # Even groups with no new observations need their expired stays pruned.
-    observations: dict[str, dict] = {group: {} for group in history}
-
-    def observe(group: str, result: StayResult) -> None:
-        rows = observations.setdefault(group, {})
-        if result.stay.key in rows:
-            return
-        if result.best is None:
-            rows[result.stay.key] = (result.stay.key, result.stay.check_in, None, None, None)
-            return
-        offer_name, room_name, _meal, _cancel = describe(result, catalog)
-        rows[result.stay.key] = (result.stay.key, result.stay.check_in, result.best.price, offer_name, room_name)
-
-    for search in config.searches:
-        stays = candidate_stays(search, today)
-        quotes_by_key = {stay.key: fetched[(stay.key, search.adults, search.codes)] for stay in stays}
-        ranked = rank_search(search, stays, quotes_by_key, catalog)
-        group = history_group(search.adults, search.codes, search.offer_filter, search.room_filter)
-        bucket = history.get(group) if isinstance(history.get(group), dict) else {}
-        context = alert_baseline_key(search)
-        baseline = baselines.get(context, {})
-        previous = {
-            result.stay.key: baseline.get(result.stay.key, last_recorded_price(bucket.get(result.stay.key) or []))
-            for result in ranked
-        }
-        search_hits, sent = evaluate(search, ranked, previous, sent)
-        current = {result.stay.key: None if result.best is None else result.best.price for result in ranked}
-        holds_drop = search.alert is not None and search.alert.drop_pct is not None
-        pending = {hit.stay_result.stay.key for hit in search_hits} if holds_drop else set()
-        held_baselines[context] = {
-            key: previous[key] if suspected or key in pending else price for key, price in current.items()
-        }
-        next_baselines[context] = current
-        hits.extend(search_hits)
-        ranked_by_search.append((search, ranked))
-        for result in ranked:
-            observe(group, result)
-
-    active = [trip for trip in config.tracked if trip.stay.check_in >= today]
-    tracked_ranked = []
-    for trip in active:
-        quotes = fetched[(trip.stay.key, trip.adults, trip.codes)]
-        matched = select_quotes(quotes, catalog, (), ())
-        result = StayResult(trip.stay, cheapest(matched), len({quote.offer_id for quote in matched}))
-        tracked_ranked.append((trip, result))
-        observe(history_group(trip.adults, trip.codes), result)
-
-    tracked_before = state.get("tracked") if isinstance(state.get("tracked"), dict) else {}
-    new_tracked = {
-        trip.id: remember_tracked(result, tracked_before.get(trip.id))
-        for trip, result in tracked_ranked
-    }
-    latest = build_latest(
-        ranked_by_search, catalog, history, now, tracked_ranked, new_tracked,
-        config_revision=config.revision,
-    )
-    new_history = history
-    for group, rows in observations.items():
-        new_history = update_history(
-            new_history,
-            group,
-            list(rows.values()),
-            now.isoformat(timespec="seconds"),
-            now.date(),
-        )
-
-    state["alert_baselines"] = held_baselines
-    state["seen_prices"] = had_prices
-    if not suspected:
-        state["tracked"] = new_tracked
-    store.save_state(state, today=today, searches=config.searches, tracked=config.tracked)
-    store.save_history(new_history)
-    store.save_latest(latest)
+    if state.get("unconfirmed_alerts") or state.get("unconfirmed_notice"):
+        print("previous email acceptance uncertain, automatic replay suppressed")
     findings = check_tree(store.docs, secrets.terms)
     if findings:
         raise PublicFilesError(findings[0])
 
-    shown = {search.id: replace(search, name=display_name(search, today)) for search in config.searches}
+    scan = collect(config, client, today)
+    mail = Delivery(store, secrets, deliver)
+    seen = bool(state.get("seen_prices")) or had_availability(previous)
+    if seen and scan.suspect_empty:
+        reason = "every stay returned zero proposals"
+        try:
+            _report_failure(store, state, mail, reason, now=now)
+        except Exception as exc:
+            raise RecordedFailure(f"{reason}, could not finish outage reporting") from exc
+        raise RecordedFailure(reason)
 
-    def persist() -> None:
-        state["alerts_sent"] = sent
-        store.save_state(state, today=today, searches=config.searches, tracked=config.tracked)
-
-    if suspected:
-        failure = RecordedFailure("every stay returned zero proposals")
-        _report_failure(state, secrets, str(failure), persist)
-        raise failure
-    if hits:
-        deliver(secrets, build_alert_message(secrets, hits, shown, catalog))
-    state["alert_baselines"] = next_baselines
-    persist()
-    if old_failures >= 3:
-        deliver(secrets, build_recovered_message(secrets))
-
+    for key in ("alerts_sent", "unconfirmed_alerts"):
+        if key in state:
+            state[key] = prune_alerts_sent(state[key], today, config.searches)
+    hits, held = _alerts(scan, state, history)
+    state["alert_baselines"] = held
+    state["seen_prices"] = seen or scan.saw_price
+    state["tracked"] = _tracked(scan, state, history, previous)
+    if state["consecutive_failures"] >= 3:
+        state["recovery_notice_pending"] = True
     state.pop("failure_notice_pending", None)
     state["consecutive_failures"] = 0
-    persist()
-    stay_count = sum(len(ranked) for _, ranked in ranked_by_search)
+
+    latest = build_latest(
+        scan.searches, scan.catalog, history, now, scan.tracked, state["tracked"],
+        config_revision=config.revision,
+    )
+    updated = advance_history(history, observations(scan), now)
+    with store.publishing() as candidate:
+        store.save_state(state)
+        latest["history_revision"] = store.save_history(updated)
+        store.save_latest(latest)
+        findings = check_tree(candidate, secrets.terms)
+        if findings:
+            raise PublicFilesError(findings[0])
+
+    # The observation is already committed. A failure from here on must never
+    # create a second scan outcome or turn fresh prices into a feed outage.
+    try:
+        _deliver_success(config, secrets, scan, hits, mail, state, today)
+    except (MailError, RecordedFailure):
+        raise
+    except Exception as exc:
+        raise RecordedFailure("scan published, could not finish email delivery") from exc
+    stay_count = sum(len(ranked) for _, ranked in scan.searches)
     skipped = getattr(client, "skipped_proposals", 0)
     extra = f", skipped {skipped} proposals" if skipped else ""
-    tracked_note = f", {len(tracked_ranked)} tracked" if tracked_ranked else ""
+    tracked_note = f", {len(scan.tracked)} tracked" if scan.tracked else ""
     print(f"scan ok: {len(config.searches)} searches, {stay_count} stays, {len(hits)} alerts{tracked_note}{extra}")
+
+
+def _deliver_success(
+    config: WatchConfig,
+    secrets: Secrets,
+    scan: Scan,
+    hits: list[AlertHit],
+    mail: Delivery,
+    state: dict,
+    today: date,
+) -> None:
+    if hits:
+        shown = {s.id: replace(s, name=display_name(s, today)) for s in config.searches}
+        prices = {}
+        for hit in hits:
+            result = hit.stay_result
+            prices.setdefault(hit.search_id, {})[result.stay.key] = result.best.price
+        message = build_alert_message(secrets, hits, shown, scan.catalog)
+        mail.dispatch(state, message, kind="alert", prices=prices)
+    if state.get("recovery_notice_pending"):
+        mail.dispatch(state, build_recovered_message(secrets), kind="recovery")
 
 
 def execute_search(
     search: Search,
     secrets: Secrets,
-    client: ProfitroomClient | FixtureClient,
+    client: QuoteSource,
     email: bool,
     today: date | None = None,
 ) -> None:
@@ -206,38 +195,33 @@ def record_failure(
     secrets: Secrets,
     exc: BaseException,
     *,
-    today: date | None = None,
-    searches: tuple[Search, ...] | None = None,
+    now: datetime,
 ) -> None:
     try:
         state = store.load_state()
-    except Exception:
-        # A failed read cannot establish which prices have already been emailed.
-        return
-
-    def persist() -> None:
-        try:
-            store.save_state(state, today=today, searches=searches)
-        except Exception:
-            pass
-
-    _report_failure(state, secrets, public_error(exc, secrets.slug), persist)
+        _report_failure(store, state, Delivery(store, secrets, deliver), public_error(exc, secrets.slug), now=now)
+    except Exception as reporting_error:
+        print(f"could not finish failure reporting: {public_error(reporting_error, secrets.slug)}")
 
 
-def _report_failure(state: dict, secrets: Secrets, reason: str, persist: Callable[[], None]) -> None:
+def _report_failure(
+    store: Store, state: dict, mail: Delivery, reason: str, *, now: datetime,
+) -> None:
     count = state["consecutive_failures"] + 1
     state["consecutive_failures"] = count
     if count == 3:
         state["failure_notice_pending"] = True
-    persist()
+    state.pop("recovery_notice_pending", None)
+    with store.publishing():
+        store.save_state(state)
+        latest = store.load_latest() or {"scanned_at": None, "searches": [], "tracked": []}
+        latest["last_attempt"] = {"status": "unavailable", "at": now.isoformat(timespec="seconds")}
+        store.save_latest(latest)
     if state.get("failure_notice_pending"):
         try:
-            deliver(secrets, build_failure_message(secrets, count, reason))
+            mail.dispatch(state, build_failure_message(mail.secrets, count, reason), kind="failure")
         except MailError:
             print("could not send the failure email")
-        else:
-            del state["failure_notice_pending"]
-            persist()
 
 
 def public_error(exc: BaseException, slug: str) -> str:
@@ -246,25 +230,3 @@ def public_error(exc: BaseException, slug: str) -> str:
     if slug:
         text = re.sub(re.escape(slug), "[hotel]", text, flags=re.IGNORECASE)
     return text[:500]
-
-
-def _fetch_plan(config: WatchConfig, today: date | None) -> tuple[list, list]:
-    seen: set[tuple[str, int, tuple[str, ...]]] = set()
-    search_jobs: list[tuple[Stay, int, tuple[str, ...]]] = []
-    tracked_jobs: list[tuple[Stay, int, tuple[str, ...]]] = []
-
-    def take(stay: Stay, adults: int, codes: tuple[str, ...], dest: list) -> None:
-        key = (stay.key, adults, codes)
-        if key in seen:
-            return
-        seen.add(key)
-        dest.append((stay, adults, codes))
-
-    for search in config.searches:
-        for stay in candidate_stays(search, today):
-            take(stay, search.adults, search.codes, search_jobs)
-    for trip in config.tracked:
-        if today is not None and trip.stay.check_in < today:
-            continue
-        take(trip.stay, trip.adults, trip.codes, tracked_jobs)
-    return search_jobs, tracked_jobs

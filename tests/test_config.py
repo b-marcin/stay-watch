@@ -29,19 +29,9 @@ def _search(**overrides) -> dict:
 
 def test_shipped_config_parses_into_a_valid_watch():
     config = load_watch(REPO / "docs" / "config.json")
-    assert config.searches
+    # The dashboard can change every value, including removing the last search.
     for search in config.searches:
-        assert search.id
         assert search.window_end > search.window_start
-    live = config.searches[0]
-    assert live.alert is not None
-    assert live.alert.under == 120_000
-    assert live.alert.again_cheaper_by == 5_000
-    assert live.alert.recent_low is False
-    assert live.alert.discounted is False
-    assert live.alert.drop_pct is None
-    assert config.tracked
-    assert not hasattr(config.tracked[0], "notify")
 
 
 def test_defaults_fill_missing_search_fields_and_null_top_means_all(tmp_path):
@@ -277,3 +267,18 @@ def test_secrets_include_the_slug_and_longest_terms_first():
     assert secrets.alert_to is None
     with pytest.raises(ConfigError, match="HOTEL_SLUG"):
         load_secrets({})
+
+
+CONTRACT = json.loads((REPO / "tests/fixtures/config-contract.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", CONTRACT, ids=lambda case: case["name"])
+def test_shared_config_contract(tmp_path, case):
+    path = _write(tmp_path, case["config"])
+    if not case["valid"]:
+        with pytest.raises(ConfigError):
+            load_watch(path)
+        return
+    config = load_watch(path)
+    if "tripId" in case:
+        assert config.tracked[0].id == case["tripId"]

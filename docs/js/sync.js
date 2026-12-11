@@ -1,0 +1,148 @@
+import {
+  createWriter, readFiles
+} from "./repository.js";
+import {
+  assembleSnapshot
+} from "./snapshot.js";
+
+const POLL_MS = 20000;
+const GIVE_UP_MS = 10 * 60000;
+
+export function pendingText(p) {
+  if (p.gaveUp) return "Still waiting for the scan. Refresh to check again.";
+  if (p.sample) return "Saved in sample mode. Nothing was sent to GitHub.";
+  return p.saved ? "Saved. Awaiting scan." : "Awaiting a scan of the current settings.";
+}
+
+export function createSync({window, state, sampleName, renderApp, apiReady, markTokenInvalid, requireConnected}) {
+  const fetch = window.fetch.bind(window);
+  const writer = createWriter({state, sampleName, fetch});
+  let generation = 0;
+  let timer = null;
+  let reading = false;
+
+  function cancelPoll() {
+    window.clearTimeout(timer);
+    timer = null;
+  }
+
+  function schedulePoll() {
+    cancelPoll();
+    const pending = state.pending;
+    if (!pending || pending.sample) return;
+    if (Date.now() - pending.since >= GIVE_UP_MS) {
+      pending.gaveUp = true;
+      return;
+    }
+    timer = window.setTimeout(refresh, POLL_MS);
+  }
+
+  function beginWait(scope, revision, previous, committed, saved) {
+    return {scope, revision, previous, committed, saved, since: Date.now(), sample: !!sampleName};
+  }
+
+  function accept(snapshot) {
+    const {config, revision, latest, history, historyFailed, unavailable, source, scanned} = snapshot;
+    const pending = state.pending;
+    if (pending?.saved && revision !== pending.revision &&
+        (!snapshot.committed || snapshot.committed <= pending.committed)) {
+      throw new Error("This read predates the saved settings.");
+    }
+    // A cached Pages deployment must never roll back an API read or a just-saved draft.
+    if (source === "pages" && state.revision) {
+      if ((pending || state.fromApi) && revision !== state.revision) throw new Error("Pages is behind GitHub.");
+      if (state.latest && (!latest || scanned < Date.parse(state.latest.scanned_at))) {
+        throw new Error("Pages is behind the last scan.");
+      }
+    }
+    const waiting = !sampleName && !latest && (config.searches?.length || config.tracked?.length || pending);
+    const sameRevision = pending && pending.revision === revision;
+    state.pending = waiting ? (sameRevision ? pending :
+      beginWait("config", revision, -Infinity, snapshot.committed, false)) : null;
+    if (pending?.saved && !sameRevision) {
+      state.notice = {kind: "info", text: "The settings changed again. Showing the latest configuration."};
+    }
+    Object.assign(state, {
+      config, revision, latest, history, historyFailed, unavailable,
+      configError: false, error: false, fromApi: source === "api"
+    });
+  }
+
+  async function read() {
+    const epoch = ++generation;
+    reading = true;
+    cancelPoll();
+    try {
+      const files = await readFiles({
+        fetch, connection: {repo: state.repo, token: state.token}, sampleName,
+        location: window.location, useApi: apiReady(),
+        onRejected() { if (epoch === generation) markTokenInvalid(); }
+      });
+      if (epoch !== generation) return;
+      const snapshot = await assembleSnapshot(files, sampleName, state.pending);
+      if (epoch !== generation || state.editing) return;
+      accept(snapshot);
+    } catch (error) {
+      if (epoch !== generation) return;
+      state.error = true;
+      state.configError = !state.revision;
+    } finally {
+      if (epoch === generation) {
+        reading = false;
+        state.loading = false;
+        schedulePoll();
+        if (!state.editing) renderApp();
+      }
+    }
+  }
+
+  function load() {
+    if (state.busy || state.editing) return;
+    state.loading = true;
+    renderApp();
+    return read();
+  }
+
+  function refresh() {
+    if (sampleName || reading || state.busy) return;
+    if (state.editing) {
+      schedulePoll();
+      return;
+    }
+    return read();
+  }
+
+  async function runEdit(scope, mutate, message, onDone) {
+    if (state.busy || (state.editing && scope === "tracked") || !requireConnected()) return;
+    ++generation;
+    reading = false;
+    cancelPoll();
+    state.busy = true;
+    state.notice = null;
+    renderApp();
+    try {
+      const result = await writer.commitChange(mutate, message);
+      const changed = result.changed || (!sampleName && state.revision !== result.revision);
+      if (changed) {
+        const previous = state.latest ? Date.parse(state.latest.scanned_at) : state.pending?.previous ?? -Infinity;
+        state.pending = beginWait(scope, result.revision, previous, result.committed, result.changed);
+        Object.assign(state, {
+          latest: null, history: {}, historyFailed: false, revision: result.revision,
+          error: false, configError: false, fromApi: !sampleName
+        });
+      } else {
+        state.notice = {kind: "info", text: "Nothing changed."};
+      }
+      state.config = result.config;
+      if (onDone) onDone(result);
+    } catch (error) {
+      state.notice = {kind: "error", text: "Couldn't save. " + (error.message || "Try again.")};
+    } finally {
+      state.busy = false;
+      schedulePoll();
+      renderApp();
+    }
+  }
+
+  return {load, refresh, runEdit};
+}

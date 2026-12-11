@@ -47,6 +47,7 @@ permissions:
 
 concurrency:
   group: stay-watch
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -88,7 +89,7 @@ jobs:
             if [ -n "${SEARCH_TOP}" ]; then args+=(--top "${SEARCH_TOP}"); fi
             python -m stay_watch "${args[@]}"
           else
-            python -m stay_watch scan
+            python -m stay_watch scan --checkpoint-before-mail
           fi
       - name: Check public files
         id: check
@@ -98,25 +99,10 @@ jobs:
         run: python -m stay_watch check-public
       - name: Commit dashboard data
         if: steps.check.outcome == 'success' && inputs.mode != 'search'
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data
-          if git diff --staged --quiet; then
-            echo "No changes in docs/data"
-          else
-            git commit -m "Update stay data"
-            ref="${{ github.ref_name }}"
-            for attempt in 1 2 3; do
-              if git pull --rebase origin "$ref" && git push; then
-                break
-              fi
-              if [ "$attempt" -eq 3 ]; then
-                exit 1
-              fi
-            done
-          fi
+        env:
+          HOTEL_SLUG: ${{ secrets.HOTEL_SLUG }}
+          HOTEL_NAME_TERMS: ${{ secrets.HOTEL_NAME_TERMS }}
+        run: bash .github/scripts/publish-data.sh
       - name: Report a failed scan
         if: steps.scan.outcome == 'failure'
         run: exit 1

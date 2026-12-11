@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
-from uuid import uuid4
 
+from stay_watch import publication
+from stay_watch.alerts import qualifies
 from stay_watch.config import WEEKDAY_NAMES
 from stay_watch.model import (
     Catalog,
@@ -17,7 +18,6 @@ from stay_watch.model import (
     StayResult,
     TrackedTrip,
 )
-from stay_watch.alerts import qualifies
 from stay_watch.rank import per_night
 from stay_watch.render import describe, display_name
 
@@ -57,7 +57,7 @@ def _redact(value: object, pattern: re.Pattern[str]) -> object:
     if isinstance(value, list):
         return [_redact(item, pattern) for item in value]
     if isinstance(value, dict):
-        return {_redact(key, pattern): _redact(item, pattern) for key, item in value.items()}
+        return {key: _redact(item, pattern) for key, item in value.items()}
     return value
 
 
@@ -67,8 +67,12 @@ def history_group(
     offer_filter: tuple[str, ...] = (),
     room_filter: tuple[str, ...] = (),
 ) -> str:
-    # Filters sit in the key so two searches with the same party and codes
-    # but different room lists do not overwrite one price series.
+    # Keep unambiguous deployed keys. A joined list cannot distinguish one
+    # value containing a delimiter from two values. Never reuse that old series.
+    groups = (codes, offer_filter, room_filter)
+    if any(len(group) > 1 or any("," in item or ";" in item for item in group) for group in groups):
+        encoded = json.dumps([adults, *groups], separators=(",", ":")).encode()
+        return "v2:" + hashlib.sha256(encoded).hexdigest()
     return (
         f"adults={adults};codes={','.join(codes)};"
         f"offers={','.join(offer_filter)};rooms={','.join(room_filter)}"
@@ -128,11 +132,11 @@ def check_in_of(stay_key: str) -> date | None:
 def flatten_alerts_sent(sent: object) -> dict:
     """Collapse a rule-bucket map to one price per stay, the lowest one stored."""
     if not isinstance(sent, dict):
-        return {}
+        raise StoreError("state.json: alerts_sent must be an object")
     flat: dict = {}
     for search_id, bucket in sent.items():
         if not isinstance(bucket, dict):
-            continue
+            raise StoreError("state.json: invalid alerts_sent search bucket")
         stays: dict[str, int] = {}
         for key, value in bucket.items():
             if isinstance(value, dict):
@@ -146,8 +150,8 @@ def flatten_alerts_sent(sent: object) -> dict:
 
 
 def _keep_lower(stays: dict[str, int], stay_key: object, price: object) -> None:
-    if isinstance(price, bool) or not isinstance(price, int):
-        return
+    if type(price) is not int or price < 0:
+        raise StoreError("state.json: invalid remembered price")
     key = str(stay_key)
     current = stays.get(key)
     if current is None or price < current:
@@ -208,12 +212,21 @@ def update_history(
     timestamp: str,
     today: date,
 ) -> dict:
-    history = copy.deepcopy(history)
-    if not isinstance(history, dict):
-        history = {}
-    bucket = history.get(group)
-    if not isinstance(bucket, dict):
-        bucket = {}
+    updated = history.copy()
+    _update_group(updated, group, observations, timestamp, today)
+    return updated
+
+
+def advance_history(history: dict, groups: dict[str, dict], now: datetime) -> dict:
+    updated = history.copy()
+    timestamp = now.isoformat(timespec="seconds")
+    for group in dict.fromkeys([*history, *groups]):
+        _update_group(updated, group, groups.get(group, {}).values(), timestamp, now.date())
+    return updated
+
+
+def _update_group(history: dict, group: str, observations, timestamp: str, today: date) -> None:
+    bucket = history.get(group, {}).copy()
     for stay_key, check_in, price, offer_name, room_name in observations:
         if check_in < today:
             continue
@@ -229,7 +242,6 @@ def update_history(
         history[group] = bucket
     else:
         history.pop(group, None)
-    return history
 
 
 def last_recorded_price(rows: list) -> int | None:
@@ -237,13 +249,6 @@ def last_recorded_price(rows: list) -> int | None:
         return None
     price = rows[-1][1]
     return price if isinstance(price, int) else None
-
-
-def lowest_seen(rows: list, current: int | None) -> int | None:
-    prices = [row[1] for row in rows if isinstance(row, list) and len(row) > 1 and isinstance(row[1], int)]
-    if isinstance(current, int):
-        prices.append(current)
-    return min(prices) if prices else None
 
 
 def trend_baseline(rows: list, current: int | None) -> int | None:
@@ -368,7 +373,6 @@ def _tracked_payload(
     rows = bucket.get(result.stay.key) or []
     current = None if result.best is None else result.best.price
     entry = tracked_state.get(trip.id) if isinstance(tracked_state.get(trip.id), dict) else {}
-    quote = describe_quote(catalog, result)
     return {
         "id": trip.id,
         "key": result.stay.key,
@@ -381,18 +385,10 @@ def _tracked_payload(
         "history_key": group,
         "sold_out": result.best is None,
         "offer_count": result.offer_count,
-        "price": quote["price"],
-        "per_night": quote["per_night"],
-        "recent_lowest": quote["recent_lowest"],
-        "original": quote["original"],
-        "rooms_left": quote["rooms_left"],
-        "offer_name": quote["offer_name"],
-        "room_name": quote["room_name"],
-        "meal_plan": quote["meal_plan"],
-        "cancel": quote["cancel"],
+        **describe_quote(catalog, result),
         "previous_price": trend_baseline(rows, current),
         "first_price": entry.get("first_price"),
-        "lowest_seen": lowest_seen(rows, current),
+        "lowest_seen": entry.get("lowest_seen", current),
     }
 
 
@@ -411,18 +407,68 @@ def had_availability(latest: dict | None) -> bool:
     return False
 
 
+def _valid_timestamp(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        return datetime.fromisoformat(value).tzinfo is not None
+    except ValueError:
+        return False
+
+
+def _valid_point(row: object) -> bool:
+    return (
+        isinstance(row, list) and len(row) == 4 and _valid_timestamp(row[0])
+        and (row[1] is None or (type(row[1]) is int and row[1] >= 0))
+        and all(value is None or isinstance(value, str) for value in row[2:])
+    )
+
+
 class Store:
-    def __init__(self, docs: Path, terms: Sequence[str]):
+    def __init__(self, docs: Path, terms: Sequence[str], *, checkpoint: Callable[[], None] | None = None):
         self.docs = Path(docs)
         self.data = self.docs / "data"
         self.terms = tuple(terms)
+        self.checkpoint = checkpoint or (lambda: None)
+        self._destination = self.data
+        publication.recover(self.data)
+
+    @contextmanager
+    def publishing(self):
+        with publication.stage(self.data) as destination:
+            self._destination = destination
+            try:
+                yield destination
+            finally:
+                self._destination = self.data
 
     def load_latest(self) -> dict | None:
-        return self._read("latest.json")
+        if not (self.data / "latest.json").is_file():
+            return None
+        latest = self._read("latest.json")
+        if not isinstance(latest, dict):
+            raise StoreError("latest.json must be an object")
+        for key in ("searches", "tracked"):
+            rows = latest.get(key, [])
+            if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+                raise StoreError(f"latest.json: invalid {key}")
+        for search in latest.get("searches", []):
+            stays = search.get("stays", [])
+            if not isinstance(stays, list) or not all(isinstance(stay, dict) for stay in stays):
+                raise StoreError("latest.json: invalid stays")
+        return latest
 
     def load_history(self) -> dict:
-        loaded = self._read("history.json")
-        return loaded if isinstance(loaded, dict) else {}
+        history = self._read("history.json", missing={})
+        if not isinstance(history, dict):
+            raise StoreError("history.json must be an object")
+        for group in history.values():
+            if not isinstance(group, dict):
+                raise StoreError("history.json: invalid group")
+            for rows in group.values():
+                if not isinstance(rows, list) or not all(_valid_point(row) for row in rows):
+                    raise StoreError("history.json: invalid price series")
+        return history
 
     def load_state(self) -> dict:
         loaded = self._read("state.json", missing={})
@@ -434,19 +480,36 @@ class Store:
             state["consecutive_failures"] = max(0, int(state["consecutive_failures"] or 0))
         except (ValueError, TypeError, OverflowError):
             state["consecutive_failures"] = 0
-        state["alerts_sent"] = flatten_alerts_sent(state.get("alerts_sent"))
+        state["alerts_sent"] = flatten_alerts_sent(state["alerts_sent"])
+        if "unconfirmed_alerts" in state:
+            uncertain = flatten_alerts_sent(state.pop("unconfirmed_alerts"))
+            if uncertain:
+                state["unconfirmed_alerts"] = uncertain
         state.pop("last_digest_date", None)
-        if not isinstance(state.get("alert_baselines"), dict):
-            state["alert_baselines"] = {}
-        if not isinstance(state.get("tracked"), dict):
-            state["tracked"] = {}
+        for key in ("seen_prices", "failure_notice_pending", "recovery_notice_pending"):
+            if key in state and type(state[key]) is not bool:
+                raise StoreError(f"state.json: invalid {key}")
+        if "unconfirmed_notice" in state and state["unconfirmed_notice"] not in ("failure", "recovery"):
+            raise StoreError("state.json: invalid unconfirmed_notice")
+        for key in ("alert_baselines", "tracked"):
+            if not isinstance(state[key], dict) or not all(isinstance(v, dict) for v in state[key].values()):
+                raise StoreError(f"state.json: invalid {key}")
+        for prices in state["alert_baselines"].values():
+            if any(p is not None and (type(p) is not int or p < 0) for p in prices.values()):
+                raise StoreError("state.json: invalid comparison price")
+        for item in state["tracked"].values():
+            for field in ("first_price", "last_seen_price", "lowest_seen"):
+                price = item.get(field)
+                if price is not None and (type(price) is not int or price < 0):
+                    raise StoreError(f"state.json: invalid tracked {field}")
         return state
 
     def save_latest(self, payload: dict) -> None:
         self._write("latest.json", payload)
 
-    def save_history(self, payload: dict) -> None:
-        self._write("history.json", payload)
+    def save_history(self, payload: dict) -> str:
+        data = self._write("history.json", payload)
+        return hashlib.sha256(data).hexdigest()
 
     def save_state(
         self,
@@ -457,7 +520,9 @@ class Store:
         tracked: Sequence[TrackedTrip] | None = None,
     ) -> None:
         if today is not None:
-            payload = copy.deepcopy(payload)
+            payload = payload.copy()
+            if "unconfirmed_alerts" in payload:
+                payload["unconfirmed_alerts"] = prune_alerts_sent(payload["unconfirmed_alerts"], today, searches)
             if isinstance(payload.get("alerts_sent"), dict):
                 payload["alerts_sent"] = prune_alerts_sent(payload["alerts_sent"], today, searches)
             if isinstance(payload.get("alert_baselines"), dict):
@@ -476,15 +541,12 @@ class Store:
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise StoreError(f"docs/data/{name} is not valid JSON") from exc
 
-    def _write(self, name: str, payload: dict) -> None:
-        self.data.mkdir(parents=True, exist_ok=True)
-        clean = redact(payload, self.terms)
+    def _write(self, name: str, payload: dict) -> bytes:
+        clean = payload if name == "state.json" else redact(payload, self.terms)
         text = json.dumps(clean, ensure_ascii=False, indent=2) + "\n"
-        temporary = self.data / f".{name}.{uuid4().hex}.tmp"
-        stream = temporary.open("x", encoding="utf-8")
-        try:
-            with stream:
-                stream.write(text)
-            temporary.replace(self.data / name)
-        finally:
-            temporary.unlink(missing_ok=True)
+        pattern = term_pattern(self.terms)
+        if pattern and pattern.search(text):
+            raise StoreError(f"refusing to alter an identity or publish a hotel term in {name}")
+        data = text.encode("utf-8")
+        publication.replace_bytes(self._destination / name, data)
+        return data

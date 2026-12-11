@@ -59,7 +59,7 @@ def write_watch(tmp_path, text):
     (tmp_path / "config.json").write_text(text, encoding="utf-8")
 
 
-ALERT_TOML = """
+ALERT_CONFIG = """
 {
   "version": 2,
   "digest": {"weekday": "mon"},
@@ -75,7 +75,7 @@ ALERT_TOML = """
 }
 """
 
-QUIET_TOML = """
+QUIET_CONFIG = """
 {
   "version": 2,
   "digest": {"weekday": "mon"},
@@ -93,7 +93,7 @@ QUIET_TOML = """
 
 
 def test_scan_redacts_public_files_and_emails_the_deep_link(tmp_path):
-    write_watch(tmp_path, ALERT_TOML)
+    write_watch(tmp_path, ALERT_CONFIG)
     first = run_cli(tmp_path, ["scan", "--fixtures", str(FIXTURES)])
     assert first.returncode == 0, first.stderr
     assert "1 270 zł" in first.stdout
@@ -132,7 +132,7 @@ def test_scan_redacts_public_files_and_emails_the_deep_link(tmp_path):
 
     second = run_cli(tmp_path, ["scan", "--fixtures", str(FIXTURES)])
     assert second.returncode == 0, second.stderr
-    assert "booking.profitroom.com" not in second.stdout
+    assert "booking.profitroom.com" in second.stdout  # A preview never acknowledges an alert.
     assert len(json.loads(history_path.read_text(encoding="utf-8"))[next(iter(history))]["2026-12-04_2026-12-06"]) == 1
 
     git = shutil.which("git") or r"C:\Program Files\Git\cmd\git.exe"
@@ -146,7 +146,7 @@ def test_scan_redacts_public_files_and_emails_the_deep_link(tmp_path):
 
 
 def test_a_scan_on_a_digest_weekday_sends_no_digest(tmp_path):
-    write_watch(tmp_path, QUIET_TOML)
+    write_watch(tmp_path, QUIET_CONFIG)
     monday = run_cli(tmp_path, ["scan", "--fixtures", str(FIXTURES)])
     assert monday.returncode == 0, monday.stderr
     assert "Weekly digest" not in monday.stdout
@@ -163,7 +163,7 @@ def test_a_scan_on_a_digest_weekday_sends_no_digest(tmp_path):
 
 
 def test_expired_history_is_pruned_after_a_search_is_removed(tmp_path):
-    write_watch(tmp_path, QUIET_TOML)
+    write_watch(tmp_path, QUIET_CONFIG)
     args = ["scan", "--fixtures", str(FIXTURES)]
     first = run_cli(tmp_path, args)
     assert first.returncode == 0, first.stderr
@@ -185,7 +185,7 @@ def test_expired_history_is_pruned_after_a_search_is_removed(tmp_path):
 def test_now_flag_sets_the_scan_clock_and_ignores_the_old_env_hook(tmp_path):
     from stay_watch.clock import now_warsaw
 
-    write_watch(tmp_path, QUIET_TOML)
+    write_watch(tmp_path, QUIET_CONFIG)
     previous = os.environ.get("STAY_WATCH_NOW")
     os.environ["STAY_WATCH_NOW"] = "2001-01-01T00:00:00+01:00"
     try:
@@ -218,9 +218,10 @@ def test_now_flag_sets_the_scan_clock_and_ignores_the_old_env_hook(tmp_path):
 def test_scan_converts_an_explicit_offset_before_filtering_warsaw_check_ins(tmp_path, monkeypatch):
     from stay_watch import cli
 
-    write_watch(tmp_path, QUIET_TOML)
+    write_watch(tmp_path, QUIET_CONFIG)
     monkeypatch.setattr(cli, "ZoneInfo", lambda _: timezone(timedelta(hours=1)))
     monkeypatch.setenv("HOTEL_SLUG", "examplehotel")
+    monkeypatch.setenv("HOTEL_NAME_TERMS", "Example Hotel")
     monkeypatch.setenv("DRY_RUN", "1")
     assert cli.main([
         "scan", "--now", "2026-12-04T23:30:00Z", "--fixtures", str(FIXTURES),
@@ -257,7 +258,7 @@ def _empty_fixtures(tmp_path):
 
 
 def test_small_sellout_is_written_and_is_not_a_failure(tmp_path):
-    write_watch(tmp_path, QUIET_TOML.replace('"weekday": "mon"', '"weekday": "off"'))
+    write_watch(tmp_path, QUIET_CONFIG.replace('"weekday": "mon"', '"weekday": "off"'))
     empty, docs = _empty_fixtures(tmp_path)
     proc = run_cli(tmp_path, ["scan", "--fixtures", str(empty)])
     assert proc.returncode == 0, proc.stderr
@@ -270,10 +271,10 @@ def test_small_sellout_is_written_and_is_not_a_failure(tmp_path):
     assert state["consecutive_failures"] == 0
 
 
-def test_wide_empty_feed_counts_a_failure_and_still_writes(tmp_path):
+def test_wide_empty_feed_marks_last_success_unavailable(tmp_path):
     write_watch(
         tmp_path,
-        QUIET_TOML.replace('"weekday": "mon"', '"weekday": "off"').replace('"to": "2026-12-08"', '"to": "2027-02-01"'),
+        QUIET_CONFIG.replace('"weekday": "mon"', '"weekday": "off"').replace('"to": "2026-12-08"', '"to": "2027-02-01"'),
     )
     empty, docs = _empty_fixtures(tmp_path)
     outputs = []
@@ -284,8 +285,8 @@ def test_wide_empty_feed_counts_a_failure_and_still_writes(tmp_path):
         outputs.append(proc.stdout)
         latest = json.loads((docs / "latest.json").read_text(encoding="utf-8"))
         stays = latest["searches"][0]["stays"]
-        assert len(stays) >= 5
-        assert all(stay["price"] is None for stay in stays)
+        assert stays == [{"price": 100}]
+        assert latest["last_attempt"]["status"] == "unavailable"
         state = json.loads((docs / "state.json").read_text(encoding="utf-8"))
         assert state["consecutive_failures"] == run
     assert "Stay Watch is failing" not in outputs[0]
@@ -433,7 +434,7 @@ def test_search_of_a_past_window_prints_no_stays(capsys):
     (b'[]', "must be an object"),
 ])
 def test_a_failed_scan_preserves_unreadable_alert_state(tmp_path, damaged, error):
-    write_watch(tmp_path, ALERT_TOML)
+    write_watch(tmp_path, ALERT_CONFIG)
     data = tmp_path / "docs" / "data"
     data.mkdir(parents=True)
     path = data / "state.json"
@@ -462,7 +463,7 @@ def _monday():
 
 
 def test_a_public_name_blocks_email(tmp_path, monkeypatch):
-    write_watch(tmp_path, ALERT_TOML)
+    write_watch(tmp_path, ALERT_CONFIG)
     docs = tmp_path / "docs"
     docs.mkdir()
     (docs / "leak.txt").write_text("Example Hotel\n", encoding="utf-8")
@@ -474,11 +475,11 @@ def test_a_public_name_blocks_email(tmp_path, monkeypatch):
 
 
 def test_monday_alert_does_not_send_a_digest(tmp_path, monkeypatch):
-    write_watch(tmp_path, ALERT_TOML)
+    write_watch(tmp_path, ALERT_CONFIG)
     calls = []
     monkeypatch.setattr("stay_watch.service.deliver", lambda secrets, message: calls.append(str(message["Subject"])))
     execute_scan(load_watch(tmp_path / "config.json"), _secrets(), Store(tmp_path / "docs", _secrets().terms), FixtureClient(FIXTURES), _monday())
     assert calls == ["1 stay under 1 300 zł: Fri 4 Dec → Sun 6 Dec 1 270 zł"]
     state = json.loads((tmp_path / "docs" / "data" / "state.json").read_text(encoding="utf-8"))
-    assert "2026-12-04_2026-12-06" in json.dumps(state["alerts_sent"])
+    assert state["alerts_sent"] == {}
     assert "last_digest_date" not in state

@@ -108,7 +108,7 @@ def test_tracked_price_changes_send_no_email(tmp_path, capsys):
     assert "Now tracking" not in text
     state = json.loads((tmp_path / "docs" / "data" / "state.json").read_text(encoding="utf-8"))
     saved = state["tracked"]["2026-12-04_2026-12-06_a2"]
-    assert saved == {"first_price": 100_000, "last_seen_price": 120_000}
+    assert saved == {"first_price": 100_000, "last_seen_price": 120_000, "lowest_seen": 80_000, "added": "2026-11-09"}
     latest = json.loads((tmp_path / "docs" / "data" / "latest.json").read_text(encoding="utf-8"))
     row = latest["tracked"][0]
     assert row["price"] == 120_000

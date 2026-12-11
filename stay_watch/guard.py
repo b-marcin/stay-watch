@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from stay_watch.store import term_pattern
+from stay_watch.publication import journal_path
 
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".venv", "node_modules"}
 
@@ -16,6 +17,8 @@ class PublicFilesError(Exception):
 
 def check_public(root: Path, terms: Sequence[str]) -> list[str]:
     root = root.resolve()
+    if journal_path(root / "docs" / "data").exists():
+        return ["incomplete scan publication, recovery required"]
     pattern = term_pattern(terms)
     if pattern is None:
         return ["no hotel terms configured"]

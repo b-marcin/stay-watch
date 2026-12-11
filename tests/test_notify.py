@@ -1,8 +1,13 @@
+import smtplib
 from datetime import date
+from email.message import EmailMessage
+from unittest.mock import patch
+
+import pytest
 
 from stay_watch.config import Secrets, load_secrets
 from stay_watch.model import AlertHit, Catalog, OfferInfo, StayResult
-from stay_watch.notify import booking_url, build_alert_message, build_search_message
+from stay_watch.notify import MailError, MailUncertain, booking_url, build_alert_message, build_search_message, deliver
 from tests.support import make_alert, make_quote, make_search, stay
 
 
@@ -86,3 +91,26 @@ def test_search_email_lists_sold_out_dates_in_both_formats_when_showing_all():
     message = build_search_message(secrets, make_search(top=3), [results[1]], Catalog({}, {}))
     for kind in ("plain", "html"):
         assert "sold out" in message.get_body(preferencelist=(kind,)).get_content().lower()
+
+
+@pytest.mark.parametrize(("problem", "expected"), [
+    (smtplib.SMTPDataError(451, b"temporarily rejected"), MailError),
+    (smtplib.SMTPServerDisconnected("lost during send"), MailUncertain),
+    (None, None),
+])
+def test_smtp_cleanup_never_changes_the_submission_outcome(problem, expected):
+    secrets = load_secrets({
+        "HOTEL_SLUG": "examplehotel", "SMTP_USER": "guest@example.org", "SMTP_PASSWORD": "fake",
+    })
+    with patch("stay_watch.notify.smtplib.SMTP_SSL") as connect:
+        smtp = connect.return_value
+        smtp.send_message.side_effect = problem
+        smtp.quit.side_effect = OSError("disconnected")
+        smtp.close.side_effect = OSError("already closed")
+        if expected is None:
+            deliver(secrets, EmailMessage())
+        else:
+            with pytest.raises(expected) as result:
+                deliver(secrets, EmailMessage())
+            assert type(result.value) is expected
+        smtp.send_message.assert_called_once()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from urllib.parse import quote
 from datetime import date, timedelta
 
 
@@ -73,8 +74,11 @@ class PriceAlert:
 def tracked_id(check_in: date, check_out: date, adults: int, codes: tuple[str, ...]) -> str:
     """Id is the stay, the party, and any promo codes, so a trip is tracked once."""
     base = f"{check_in.isoformat()}_{check_out.isoformat()}_a{adults}"
+    if len(codes) > 1 or (codes and "-" in codes[0]):
+        encoded = "|".join(quote(code, safe="!~*'()") for code in codes)
+        return f"{base}_v2_{encoded}"
     if codes:
-        return f"{base}_c{'-'.join(codes)}"
+        return f"{base}_c{codes[0]}"
     return base
 
 

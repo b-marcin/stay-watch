@@ -36,21 +36,29 @@ def test_readme_says_to_enter_a_stem():
     assert "examplet" in folded
 
 
-def test_clock_fallback_and_duplicate_helpers_are_gone():
-    import stay_watch.clock as clock
-    import stay_watch.config as config
-    import stay_watch.notify as notify
-    import stay_watch.store as store
+def test_unfinished_publication_blocks_the_public_check(tmp_path):
+    from stay_watch.guard import check_public
+    from stay_watch.publication import journal_path
 
-    assert not hasattr(clock, "in_warsaw")
-    assert not hasattr(config, "weekday_name")
-    assert not hasattr(store, "prune_history")
-    assert not hasattr(notify, "_group")
-    assert hasattr(store, "describe_quote")
+    journal_path(tmp_path / "docs/data").mkdir()
+    assert any("recovery required" in item for item in check_public(tmp_path, ["Example Hotel"]))
 
 
 def test_dashboard_is_static_and_does_not_name_a_booking_engine():
-    text = (REPO / "docs" / "index.html").read_text(encoding="utf-8")
+    docs = REPO / "docs"
+    html = (docs / "index.html").read_text(encoding="utf-8")
+    scripts = list((docs / "js").glob("*.js"))
+    for ref in re.findall(r'(?:src|href)="([^"]+)"', html):
+        if ref.startswith("https://github.com/settings/"):
+            continue
+        target = (docs / ref).resolve()
+        assert target.is_relative_to(docs) and target.is_file()
+    assert '<script type="module" src="js/main.js"></script>' in html
+    assert '<link rel="stylesheet" href="style.css">' in html
+    for script in scripts:
+        for dep in re.findall(r'\} from "([^"]+)";', script.read_text(encoding="utf-8")):
+            assert dep.startswith("./") and (script.parent / dep).resolve() in scripts
+    text = "\n".join(p.read_text(encoding="utf-8") for p in (docs / "index.html", docs / "style.css", *scripts))
     folded = text.casefold()
     assert "<title>Stay Watch</title>" in text
     assert "latest.json" in text
@@ -58,8 +66,6 @@ def test_dashboard_is_static_and_does_not_name_a_booking_engine():
     assert "config.json" in text
     assert '"data/"' in text
     assert "prefers-color-scheme" in text
-    assert "<script src=" not in folded
-    assert "stylesheet" not in folded
     assert "example hotel" not in folded
     assert "examplehotel" not in folded
     # The booking host is shared by many hotels. A template may name it, but
@@ -116,8 +122,13 @@ def test_failed_scan_still_reaches_the_public_check_and_the_commit():
 def test_push_rebases_and_retries_three_times():
     text = (REPO / ".github" / "workflows" / "scan.yml").read_text(encoding="utf-8")
     assert "fetch-depth: 0" in text
-    assert "git pull --rebase origin" in text
-    assert "for attempt in 1 2 3" in text
+    assert "--checkpoint-before-mail" in text
+    assert "queue: max" in text
+    assert "bash .github/scripts/publish-data.sh" in text
+    publish = (REPO / ".github/scripts/publish-data.sh").read_text(encoding="utf-8")
+    assert "git fetch --no-tags origin" in publish and "git rebase FETCH_HEAD" in publish
+    assert "for attempt in 1 2 3" in publish
+    assert publish.index("check-public") < publish.index("git add") < publish.index("git push")
 
 
 def test_config_push_queues_behind_the_same_scan_group():
@@ -139,7 +150,7 @@ def test_scan_workflow_is_scheduled_and_does_not_print_secrets():
     assert "workflow_dispatch" in text
     assert "contents: write" in text
     assert "check-public" in text
-    assert "github-actions[bot]" in text
+    assert "github-actions[bot]" in (REPO / ".github/scripts/publish-data.sh").read_text(encoding="utf-8")
     assert "cancel-in-progress: false" in text
     assert "echo" not in text.split("echo \"No changes in docs/data\"")[0]
     test = (REPO / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")

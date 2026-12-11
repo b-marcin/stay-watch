@@ -1,0 +1,19 @@
+[
+  {"name": "empty", "config": {"version": 2}, "valid": true},
+  {"name": "no alert", "config": {"version": 2, "searches": [{"id": "s", "from": "2027-01-08", "to": "2027-01-10", "alert": null}]}, "valid": true},
+  {"name": "amount only", "config": {"version": 2, "searches": [{"id": "s", "from": "2027-01-08", "to": "2027-01-10", "alert": {"under": 900}}]}, "valid": true},
+  {"name": "optional drop", "config": {"version": 2, "searches": [{"id": "s", "from": "2027-01-08", "to": "2027-01-10", "alert": {"under": 700, "require": {"drop_pct": null}}}]}, "valid": true},
+  {"name": "zero margin", "config": {"version": 2, "searches": [{"id": "s", "from": "2027-01-08", "to": "2027-01-10", "alert": {"under": 1300, "again_cheaper_by": 0}}]}, "valid": true},
+  {"name": "no tracked trips", "config": {"version": 2, "searches": [{"id": "s", "from": "2027-01-08", "to": "2027-01-10", "top": null}], "tracked": []}, "valid": true},
+  {"name": "missing year separators", "config": {"version": 2, "searches": [{"id": "s", "from": "20270108", "to": "2027-01-10"}]}, "valid": false},
+  {"name": "week date", "config": {"version": 2, "searches": [{"id": "s", "from": "2027-W01-5", "to": "2027-01-10"}]}, "valid": false},
+  {"name": "impossible date", "config": {"version": 2, "searches": [{"id": "s", "from": "2026-02-29", "to": "2027-01-10"}]}, "valid": false},
+  {"name": "null alert conditions", "config": {"version": 2, "searches": [{"id": "s", "from": "2027-01-08", "to": "2027-01-10", "alert": {"under": 900, "require": null}}]}, "valid": false},
+  {"name": "null margin", "config": {"version": 2, "searches": [{"id": "s", "from": "2027-01-08", "to": "2027-01-10", "alert": {"under": 900, "again_cheaper_by": null}}]}, "valid": false},
+  {"name": "boolean price", "config": {"version": 2, "searches": [{"id": "s", "from": "2027-01-08", "to": "2027-01-10", "alert": {"under": true}}]}, "valid": false},
+  {"name": "invalid weekday", "config": {"version": 2, "searches": [{"id": "s", "from": "2027-01-08", "to": "2027-01-10", "must_include": ["weekday"]}]}, "valid": false},
+  {"name": "legacy joined codes", "config": {"version": 2, "tracked": [{"check_in": "2027-01-08", "check_out": "2027-01-10", "adults": 2, "added": "2026-12-01", "codes": ["A", "B"], "id": "2027-01-08_2027-01-10_a2_cA-B"}]}, "valid": true, "tripId": "2027-01-08_2027-01-10_a2_v2_A|B"},
+  {"name": "single hyphenated code", "config": {"version": 2, "tracked": [{"check_in": "2027-01-08", "check_out": "2027-01-10", "adults": 2, "added": "2026-12-01", "codes": ["A-B"], "id": "2027-01-08_2027-01-10_a2_cA-B"}]}, "valid": true, "tripId": "2027-01-08_2027-01-10_a2_v2_A-B"},
+  {"name": "unicode delimiters", "config": {"version": 2, "tracked": [{"check_in": "2027-01-08", "check_out": "2027-01-10", "adults": 2, "added": "2026-12-01", "codes": ["A|B", "Łódź 2"]}]}, "valid": true, "tripId": "2027-01-08_2027-01-10_a2_v2_A%7CB|%C5%81%C3%B3d%C5%BA%202"},
+  {"name": "unrelated trip id", "config": {"version": 2, "tracked": [{"check_in": "2027-01-08", "check_out": "2027-01-10", "adults": 2, "added": "2026-12-01", "id": "2027-01-08_2027-01-10_a2_cABC"}]}, "valid": false}
+]

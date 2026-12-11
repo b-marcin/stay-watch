@@ -6,7 +6,9 @@ Stay Watch checks one hotel's prices on a schedule, emails you when a stay is pr
 
 Searches and tracked trips are edited on the dashboard. One-time setup is a fine-grained GitHub token with **Contents: read and write** on this repository only, pasted into the dashboard's settings.
 
-Hand-editing `docs/config.json` is the fallback. Saving, from the dashboard or by committing that file on `main`, starts a scan within a minute. The dashboard shows the new results to you about 3 minutes after you save; the public page catches up a few minutes later. The scheduled scan still runs at minute 17 of every third hour.
+**Add search** opens a draft. Cancel discards it without writing to GitHub. Save commits one change to `docs/config.json`. If two people change different fields, the dashboard merges them. If a field conflicts or another editor removed an alert you were changing, the dashboard keeps your draft open. Copy any edits you want to keep before reloading.
+
+You can also edit `docs/config.json` directly. A commit to that file on `main` requests a scan. The dashboard shows **Awaiting scan** until it can verify a result for the saved settings. It checks every 20 seconds for up to 10 minutes, then checks again when you return to the tab. GitHub Actions and Pages can both be delayed.
 
 A search name is optional. Leave it null and the scan names the search from its dates, for example `1 Dec – 8 Dec`.
 
@@ -14,21 +16,25 @@ A search name is optional. Leave it null and the scan names the search from its 
 
 `docs/config.json` is version 2. A search can set `alert`. `under` is the whole-stay price in whole PLN, and a stay is emailed only when its price is strictly under that. `again_cheaper_by` (whole PLN, default 0) is how much cheaper that same stay must be before it is emailed again. `require.recent_low`, `require.discounted`, and `require.drop_pct` are optional extra filters. They never cause a stay at or above `under` to be emailed. Leave `alert` null, or omit it, and that search sends no mail. The scanner remembers the last emailed price in `alerts_sent` as `{search id: {stay key: price in grosze}}`.
 
-A tracked trip is one stay on the dashboard. Tracked trips do not send email. There is no weekly digest.
+The calendar's **Below limit** colour compares only the price. **Alert match** also checks every required filter. The scanner can retry an earlier failed delivery even when the latest scan has no new drop.
+
+Tracking records a stay's first price and lowest observed price since tracking began. Tracked trips do not send email. If you use promo codes, reapply them on the booking site and verify the total before booking. Booking links carry dates and occupancy only.
+
+The watch list, promo codes and data files are public. Keep credentials and private discounts out of the config.
 
 ## Secrets
 
-In the repository settings, add these Actions secrets:
+Set these Actions secrets in the repository settings. Both the scan and the public file check require a slug and at least one explicit nonblank name stem.
 
 - `HOTEL_SLUG` — the hotel's id in the booking URL
-- `HOTEL_NAME_TERMS` — comma-separated stems to strip from the public dashboard. Enter the shortest distinctive stem of each name word, not a full grammatical ending. The stem matches the rest of that word, in any case, and a multi-word name still matches when the words are split by an odd space. For Example Hotel in Exampletown, use `Example,Hotel,Examplet`
+- `HOTEL_NAME_TERMS` — comma-separated stems to strip from the public dashboard. Enter the shortest distinctive stem of each name word, not a full grammatical ending. The stem matches the rest of that word, in any case, and a multi-word name still matches when the words are split by an odd space. For Example Lodge in Exampletown, use `Example,Lodge,Examplet`
 - `SMTP_USER` — the Gmail address that sends mail
 - `SMTP_PASSWORD` — a Gmail app password
 - `ALERT_TO` — optional; defaults to `SMTP_USER`
 
 ## Schedule and a one-off search
 
-The scan workflow runs at minute 17 of every third hour. It can also be started by hand.
+The schedule requests a run at minute 17 of every third hour. GitHub may delay or skip a run. Scans and one-off searches share a queue so they use the booking feed one at a time.
 
 On a phone: open the repository, tap Actions, open Scan, tap Run workflow, leave mode on `scan`.
 
@@ -36,7 +42,17 @@ For a one-off search, choose mode `search` and fill in the dates. That run email
 
 ## Dashboard
 
-In Settings, then Pages, set the source to the main branch and the folder `/docs`. The page reads `docs/data` after the first successful scan.
+In Settings, then Pages, set the source to the main branch and the folder `/docs`. The page loads local JavaScript modules and a stylesheet. Serve the whole `docs` directory over HTTPS or localhost. Connected reads use one GitHub commit. A connection can fall back to the public site only when the page address identifies the same repository.
+
+A suspected feed outage keeps the last successful prices and displays an unavailable warning. An explicit zero-room response remains a valid sold-out observation. A missing or mismatched history file hides the chart until a verified copy is available.
+
+## Delivery and recovery
+
+Actions records a pending delivery in Git before contacting the mail server. A confirmed submission updates the remembered price. A definite rejection leaves the message eligible for retry. If the connection drops during submission or the runner stops before saving the receipt, the scanner suppresses automatic replay to avoid duplicate mail. A notice can be missed if the runner stopped before submitting it.
+
+Check the mailbox and workflow log before clearing an uncertain delivery. The [data schema](docs/data/SCHEMA.md) describes the records. After three consecutive scan failures, the scanner attempts an outage notice. A successful scan after that requests a recovery notice. A failed price email does not turn a successful scan into an outage.
+
+The local scanner stages each scan before publishing it. Run one scanner per data directory. After an interruption, leave `.docs-scan-rollback` in place. The next scan restores the previous generation before computing new prices.
 
 ## Run it on your machine
 
@@ -48,24 +64,24 @@ Windows Command Prompt:
 
 ```
 set HOTEL_SLUG=your-slug
-set HOTEL_NAME_TERMS=Example,Hotel,Examplet
+set HOTEL_NAME_TERMS=Example,Lodge,Examplet
 set SMTP_USER=you@gmail.com
 set SMTP_PASSWORD=app-password
 set DRY_RUN=1
-python -m stay_watch search --from 2026-12-04 --to 2026-12-08 --email
+python -m stay_watch search --from 2027-01-08 --to 2027-01-12 --email
 ```
 
 PowerShell:
 
 ```
 $env:HOTEL_SLUG = "your-slug"
-$env:HOTEL_NAME_TERMS = "Example,Hotel,Examplet"
+$env:HOTEL_NAME_TERMS = "Example,Lodge,Examplet"
 $env:DRY_RUN = "1"
-python -m stay_watch search --from 2026-12-04 --to 2026-12-08
+python -m stay_watch search --from 2027-01-08 --to 2027-01-12
 ```
 
-`DRY_RUN=1` prints the email instead of sending it. `--fixtures tests/fixtures` reads the saved sample responses instead of the network.
+`DRY_RUN=1` prints the email without recording acceptance. A scan still updates the dashboard and price history. Use a disposable `--docs` directory to leave live data untouched. For an offline scan, use `--fixtures tests/fixtures` together with `DRY_RUN=1`.
 
 ## If the schedule stops
 
-GitHub turns off scheduled workflows after 60 days without a commit or another repository event. Open the Actions tab and enable the workflow again. A commit, or running the workflow by hand, starts the 60 days over.
+The dashboard marks the last successful observation stale after seven hours and refreshes when the tab becomes visible. A job that never starts cannot increment the failure counter. Check the Actions tab for missing or disabled runs. If you need a guaranteed warning, monitor the age of `scanned_at` in the published `data/latest.json` from an independent scheduler.

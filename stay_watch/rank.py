@@ -38,22 +38,27 @@ def cheapest(quotes: list[Quote]) -> Quote | None:
     return min(quotes, key=lambda quote: (quote.price, quote.offer_id, quote.room_id))
 
 
+def rank_stay(
+    stay: Stay,
+    quotes: list[Quote],
+    catalog: Catalog,
+    offers: tuple[str, ...] = (),
+    rooms: tuple[str, ...] = (),
+) -> StayResult:
+    matched = select_quotes(quotes, catalog, offers, rooms)
+    return StayResult(stay, cheapest(matched), len({quote.offer_id for quote in matched}))
+
+
 def rank_search(
     search: Search,
     stays: list[Stay],
     quotes_by_key: dict[str, list[Quote]],
     catalog: Catalog,
 ) -> list[StayResult]:
-    results: list[StayResult] = []
-    for stay in stays:
-        matched = select_quotes(
-            quotes_by_key.get(stay.key, []),
-            catalog,
-            search.offer_filter,
-            search.room_filter,
-        )
-        offer_ids = {quote.offer_id for quote in matched}
-        results.append(StayResult(stay, cheapest(matched), len(offer_ids)))
+    results = [
+        rank_stay(stay, quotes_by_key.get(stay.key, []), catalog, search.offer_filter, search.room_filter)
+        for stay in stays
+    ]
     available = [result for result in results if result.best is not None]
     sold_out = [result for result in results if result.best is None]
     available.sort(key=lambda result: (result.best.price, result.stay.check_in, result.stay.check_out))

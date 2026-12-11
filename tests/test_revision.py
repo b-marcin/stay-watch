@@ -1,3 +1,4 @@
+import hashlib
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,10 +38,12 @@ def test_scan_publishes_the_configuration_it_evaluated(tmp_path):
         encoding='utf-8',
     )
     config = load_watch(path)
-    secrets = load_secrets({'HOTEL_SLUG': 'examplehotel', 'DRY_RUN': '1'})
+    secrets = load_secrets({'HOTEL_SLUG': 'examplehotel', 'HOTEL_NAME_TERMS': 'Example Hotel', 'DRY_RUN': '1'})
     store = Store(tmp_path / 'docs', secrets.terms)
     client = FixtureClient(Path(__file__).parent / 'fixtures')
 
     execute_scan(config, secrets, store, client, datetime(2026, 11, 11, tzinfo=timezone.utc))
 
     assert store.load_latest()['config_revision'] == config.revision
+    history = (store.data / 'history.json').read_bytes()
+    assert store.load_latest()['history_revision'] == hashlib.sha256(history).hexdigest()

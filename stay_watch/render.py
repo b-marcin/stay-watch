@@ -56,7 +56,7 @@ def describe(result: StayResult, catalog: Catalog) -> tuple[str, str, str, str]:
     offer = catalog.offers.get(quote.offer_id)
     room = catalog.rooms.get(quote.room_id) or f"Room {quote.room_id}"
     if offer is None:
-        return (f"Offer {quote.offer_id}", room, "other", "no free cancellation")
+        return (f"Offer {quote.offer_id}", room, "other", "cancellation terms unavailable")
     return (offer.name, room, offer.meal_plan_label, offer.cancel_for(quote.profile_id))
 
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import copy
 from collections.abc import Mapping
 
 from stay_watch.model import AlertHit, PriceAlert, Search, StayResult
@@ -30,6 +29,7 @@ def evaluate(
     results: list[StayResult],
     previous_prices: Mapping[str, int | None],
     sent: dict,
+    unconfirmed: Mapping[str, int] | None = None,
 ) -> tuple[list[AlertHit], dict]:
     """Return hits and the next alerts_sent map.
 
@@ -37,13 +37,12 @@ def evaluate(
     ``again_cheaper_by`` below the last emailed price. A rise keeps that
     remembered price.
     """
-    sent = copy.deepcopy(sent)
+    sent = sent.copy()
     alert = search.alert
     if alert is None:
         return [], sent
     bucket = sent.get(search.id)
-    if not isinstance(bucket, dict):
-        bucket = {}
+    bucket = bucket.copy() if isinstance(bucket, dict) else {}
     hits: list[AlertHit] = []
     changed = False
     for result in results:
@@ -54,6 +53,9 @@ def evaluate(
             last = None
         price = result.best.price
         if last is not None and not (price < last and last - price >= alert.again_cheaper_by):
+            continue
+        uncertain = (unconfirmed or {}).get(result.stay.key)
+        if uncertain is not None and (price >= uncertain or uncertain - price < alert.again_cheaper_by):
             continue
         hits.append(AlertHit(search.id, result, previous_prices.get(result.stay.key), last))
         bucket[result.stay.key] = price

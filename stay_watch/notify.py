@@ -4,6 +4,7 @@ import html
 import smtplib
 import ssl
 import urllib.parse
+from contextlib import suppress
 from email.message import EmailMessage
 
 from stay_watch.config import Secrets
@@ -21,6 +22,10 @@ from stay_watch.render import (
 
 class MailError(Exception):
     pass
+
+
+class MailUncertain(MailError):
+    """The SMTP connection went away after submission started."""
 
 
 def booking_url(slug: str, stay: Stay, adults: int) -> str:
@@ -43,10 +48,23 @@ def deliver(secrets: Secrets, message: EmailMessage) -> None:
         raise MailError("ALERT_TO or SMTP_USER is required to send mail")
     context = ssl.create_default_context()
     try:
-        with smtplib.SMTP_SSL(secrets.smtp_host, secrets.smtp_port, context=context, timeout=30) as smtp:
+        smtp = smtplib.SMTP_SSL(secrets.smtp_host, secrets.smtp_port, context=context, timeout=30)
+        try:
             smtp.login(secrets.smtp_user, secrets.smtp_password)
-            smtp.send_message(message)
-    except (OSError, smtplib.SMTPException) as exc:
+            try:
+                smtp.send_message(message)
+            except (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused) as exc:
+                raise MailError("mail rejected by SMTP") from exc
+            except OSError as exc:
+                raise MailUncertain("SMTP connection lost during submission") from exc
+        finally:
+            # A failed QUIT cannot undo acceptance or mask the submission result.
+            try:
+                smtp.quit()
+            except OSError:
+                with suppress(OSError):
+                    smtp.close()
+    except OSError as exc:
         raise MailError("could not send email") from exc
 
 
@@ -77,6 +95,8 @@ def build_alert_message(
         ]
         if hit.last_emailed is not None:
             lines.append(f"last emailed {format_pln(hit.last_emailed)}")
+        if search.codes:
+            lines.append("Check that the booking page applies your promo codes.")
         lines.append(link)
         plain_parts.append("\n".join(lines))
         remembered = ""
@@ -91,7 +111,8 @@ def build_alert_message(
             f"{html.escape(cancel)}</p>"
             f"<p>{html.escape(f'under {under}')}{remembered}</p>"
             f"<p><a href=\"{html.escape(link, quote=True)}\">Open the booking page</a></p>"
-            "</section>"
+            + ("<p>Check that the booking page applies your promo codes.</p>" if search.codes else "")
+            + "</section>"
         )
     plain = "\n\n".join(plain_parts) + "\n"
     body = (
@@ -117,6 +138,9 @@ def build_search_message(
         subject = "Search: no prices"
     plain_lines = [render_table(results, catalog, search.top).rstrip()]
     html_items = []
+    code_note = "Check that the booking page applies your promo codes." if search.codes else ""
+    if code_note:
+        plain_lines.append(code_note)
     for result in visible:
         if result.best is None:
             html_items.append(f"<li>{html.escape(format_stay(result.stay))} — sold out</li>")
@@ -135,6 +159,7 @@ def build_search_message(
     listing = "<ul>" + "".join(html_items) + "</ul>" if html_items else f"<p>{html.escape(plain_lines[0])}</p>"
     body = (
         "<!DOCTYPE html><html><body style=\"font-family:sans-serif;color:#1c1915\">"
+        + (f"<p>{code_note}</p>" if code_note else "")
         + listing + "</body></html>"
     )
     return _message(secrets, subject, plain, body)

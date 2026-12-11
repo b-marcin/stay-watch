@@ -24,7 +24,7 @@ SECRETS = load_secrets(
     {
         "HOTEL_SLUG": "examplehotel",
         "HOTEL_NAME_TERMS": "Example Hotel",
-        "DRY_RUN": "1",
+        "DRY_RUN": "0",
         "ALERT_TO": "guest@example.com",
     }
 )
@@ -184,7 +184,7 @@ def test_a_failed_outage_notification_is_retried_once_delivery_resumes(tmp_path,
 
     mailbox.fail = False
     for _ in range(2):
-        record_failure(saved(tmp_path), SECRETS, OSError("feed offline"), today=NOW.date())
+        record_failure(saved(tmp_path), SECRETS, OSError("feed offline"), now=NOW)
     assert [str(message["Subject"]) for message in mailbox.messages] == ["Stay Watch is failing"]
     assert "4 times" in plain(mailbox.messages[0])
 
@@ -197,7 +197,7 @@ def test_a_damaged_failure_counter_preserves_known_alert_prices(tmp_path, mailbo
     store = saved(tmp_path)
     sent = {"s": {FOUND.key: 100_000}}
     store.save_state({"alerts_sent": sent, "consecutive_failures": "unknown"})
-    record_failure(store, SECRETS, OSError("feed offline"), today=NOW.date())
+    record_failure(store, SECRETS, OSError("feed offline"), now=NOW)
     state = store.load_state()
     assert state["consecutive_failures"] == 1
     assert state["alerts_sent"] == sent
@@ -344,7 +344,7 @@ def test_suspected_empty_feed_preserves_a_failed_drop_comparison(tmp_path, mailb
 
 
 def test_saved_comparison_state_contains_no_hotel_text_or_mail(tmp_path, mailbox):
-    search = replace(SEARCH, codes=("examplehotel",))
+    search = replace(SEARCH, name="Example Hotel", codes=("PROMO",))
     scan(tmp_path, 100_000, WatchConfig((search,), (), None))
 
     state = (tmp_path / "docs" / "data" / "state.json").read_text(encoding="utf-8").casefold()

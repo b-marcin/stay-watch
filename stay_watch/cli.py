@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -8,7 +9,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from stay_watch.clock import now_warsaw
 from stay_watch.config import ConfigError, Secrets, load_secrets, load_watch, parse_weekday_token
-from stay_watch.guard import check_public
+from stay_watch.guard import PublicFilesError, check_public
+from stay_watch.notify import MailError
 from stay_watch.model import Search
 from stay_watch.profitroom import FixtureClient, ProfitroomClient, ProfitroomError
 from stay_watch.service import RecordedFailure, execute_scan, execute_search, public_error, record_failure
@@ -22,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
 
     scan = sub.add_parser("scan", help="fetch prices, update the dashboard, send alerts")
     scan.add_argument("--fixtures", type=Path)
+    scan.add_argument("--checkpoint-before-mail", action="store_true", help=argparse.SUPPRESS)
     scan.add_argument("--config", type=Path, default=Path("docs/config.json"))
     scan.add_argument("--docs", type=Path, default=Path("docs"))
     scan.add_argument("--now", default=None, help=argparse.SUPPRESS)
@@ -55,20 +58,27 @@ def main(argv: list[str] | None = None) -> int:
 
 def _scan(args: argparse.Namespace) -> int:
     secrets = load_secrets()
+    secrets.require_public_terms()
     config = load_watch(args.config)
     client = _client(args.fixtures, secrets)
     store = Store(args.docs, secrets.terms)
+    if args.checkpoint_before_mail:
+        store.checkpoint = _checkpoint_before_mail
     now = _moment(args.now)
     try:
         execute_scan(config, secrets, store, client, now)
-    except RecordedFailure as exc:
-        print(f"scan failed: {exc}", file=sys.stderr)
+    except (RecordedFailure, PublicFilesError, MailError) as exc:
+        print(f"scan failed: {public_error(exc, secrets.slug)}", file=sys.stderr)
         return 1
     except Exception as exc:
-        record_failure(store, secrets, exc, today=now.date(), searches=config.searches)
+        record_failure(store, secrets, exc, now=now)
         print(f"scan failed: {public_error(exc, secrets.slug)}", file=sys.stderr)
         return 1
     return 0
+
+
+def _checkpoint_before_mail() -> None:
+    subprocess.run(["bash", ".github/scripts/publish-data.sh", "before-mail"], check=True)
 
 
 def _search(args: argparse.Namespace) -> int:
@@ -107,6 +117,7 @@ def _search(args: argparse.Namespace) -> int:
 
 def _check(args: argparse.Namespace) -> int:
     secrets = load_secrets()
+    secrets.require_public_terms()
     findings = check_public(args.root.resolve(), secrets.terms)
     if findings:
         print("\n".join(findings))
