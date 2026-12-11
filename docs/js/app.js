@@ -500,8 +500,8 @@ export function mount(window) {
     var section = el("section", { class: "search", "aria-label": name, "data-search": cfg.id });
     var editButton = el("button", {
       type: "button",
-      class: canEdit() ? "btn" : "link",
-      text: canEdit() ? "Edit" : CONNECT_HINT,
+      class: "btn",
+      text: "Edit",
       disabled: state.editing && !editing,
       "aria-expanded": editing ? "true" : "false",
       "data-focus": "edit|" + cfg.id
@@ -514,12 +514,12 @@ export function mount(window) {
     section.appendChild(el("div", { class: "search-head" }, [
       el("h2", { text: name }),
       searchMeta(cfg, naming.custom),
-      el("div", { class: "search-actions" }, [editButton])
+      canEdit() ? el("div", { class: "search-actions" }, [editButton]) : null
     ]));
     var alertButton = el("button", {
       type: "button",
       class: "link",
-      text: canEdit() ? "Edit alerts" : CONNECT_HINT,
+      text: "Edit alerts",
       disabled: state.editing && !editing,
       "data-focus": "alert|" + cfg.id
     });
@@ -534,7 +534,7 @@ export function mount(window) {
     });
     section.appendChild(el("div", { class: "alert-summary" }, [
       el("p", { class: "alert-sum", text: alertSummary(cfg.alert) }),
-      alertButton
+      canEdit() ? alertButton : null
     ]));
     var status = pendingLine("search|" + cfg.id);
     if (status) section.appendChild(status);
@@ -660,9 +660,19 @@ export function mount(window) {
         if (state.active) {
           rows.forEach(function (row) { if (row.cfg.id === state.active) current = row; });
         }
-        var seg = el("div", { class: "seg", role: "group", "aria-label": "Searches" });
+        var picker = el("select", {
+          "aria-label": "Choose a search",
+          "data-focus": "search-picker",
+          disabled: !!state.editing || state.busy
+        });
+        picker.addEventListener("change", function () {
+          state.active = picker.value;
+          renderApp();
+        });
+        var seg = el("div", { class: "seg search-tabs", role: "group", "aria-label": "Searches" });
         rows.forEach(function (row) {
           var tabName = searchName(row.cfg, row.live, scanDay()).name;
+          picker.appendChild(el("option", { value: row.cfg.id, selected: row === current, text: tabName }));
           var tab = el("button", {
             type: "button",
             disabled: !!state.editing && row !== current,
@@ -677,7 +687,11 @@ export function mount(window) {
           });
           seg.appendChild(tab);
         });
-        app.appendChild(seg);
+        if (rows.length <= 6) app.appendChild(seg);
+        app.appendChild(el("label", { class: "search-picker" }, [
+          el("span", { text: "Search " + (rows.indexOf(current) + 1) + " of " + rows.length }),
+          picker
+        ]));
         app.appendChild(searchPanel(current));
       } else {
         rows.forEach(function (row) { app.appendChild(searchPanel(row)); });

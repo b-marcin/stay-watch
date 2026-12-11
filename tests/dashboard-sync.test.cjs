@@ -254,6 +254,21 @@ test('a price below the amount can still fail an additional alert filter', () =>
   assert.equal(isUnder(stay, 1200), false);
 });
 
+test('the compact search picker and tabs share a selection and lock while editing', async () => {
+  const app = page(async file => response(fs.readFileSync(path.join(docs, file), 'utf8')), 'many');
+  await app.ready;
+  const picker = app.field('search-picker');
+  const searches = app.state.config.searches;
+  assert.equal(picker.children.length, searches.length);
+  const id = searches[1].id;
+  picker.value = id;
+  picker.dispatch('change');
+  assert.equal(app.state.active, id);
+  assert.equal(app.field('tab|' + id).attrs['aria-pressed'], 'true');
+  app.field('edit|' + id).dispatch();
+  assert.ok('disabled' in app.field('search-picker').attrs);
+});
+
 for (const sample of fs.readdirSync(path.join(docs, 'data-samples'))) {
   test('sample renders offline: ' + sample, async () => {
     const app = page(async file => {

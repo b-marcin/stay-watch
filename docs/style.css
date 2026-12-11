@@ -101,6 +101,12 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
   color: var(--ink);
 }
 .pill.stale .dot { background: var(--warn); }
+@media (max-width: 380px) {
+  .top { gap: 6px; flex-wrap: wrap; }
+  h1 { font-size: 19px; }
+  .tools { margin-left: auto; gap: 6px; }
+  .pill { font-size: 12px; padding: 0 8px; gap: 5px; }
+}
 .icon-btn {
   position: relative; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; flex: none;
   border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); cursor: pointer;
@@ -172,7 +178,27 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 }
 .note.error { background: color-mix(in srgb, var(--down) 12%, var(--soft)); color: var(--ink); }
 
-/* Segmented controls: they shrink and truncate, never scroll */
+/* Use a native picker where a row of search names would collapse into initials. */
+.search-picker {
+  display: flex; align-items: center; gap: 10px; margin-top: 18px;
+  font-size: 13px; font-weight: 550; color: var(--ink-2);
+}
+.search-picker span { flex: none; font-variant-numeric: tabular-nums; }
+.search-picker select {
+  flex: 1; min-width: 0; min-height: 44px; padding: 0 10px;
+  font-size: 15px; color: var(--ink); background: var(--card); cursor: pointer;
+  border: 1px solid var(--line); border-radius: 10px; text-overflow: ellipsis;
+}
+.search-picker select:disabled { cursor: default; }
+@media (min-width: 820px) {
+  .search-tabs + .search-picker { display: none; }
+  .search-picker select { max-width: 420px; }
+}
+@media (max-width: 819px) {
+  .seg.search-tabs { display: none; }
+}
+
+/* Segmented controls */
 .seg {
   display: flex; gap: 2px; padding: 3px; margin-top: 18px; max-width: 100%;
   background: var(--soft); border-radius: 12px;
@@ -239,6 +265,13 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 .search-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 0 0 12px; }
 .search h2 { margin: 0; min-width: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .search-actions { margin-left: auto; }
+@media (max-width: 540px) {
+  .search-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .search-head .meta { grid-row: 2; grid-column: 1 / -1; }
+  .search-actions { grid-row: 1; grid-column: 2; }
+  .search-actions .btn { min-height: 40px; }
+  .alert-summary .link { min-height: 32px; }
+}
 .meta { display: flex; flex-wrap: wrap; gap: 6px; }
 .meta span {
   padding: 2px 9px; border-radius: 999px; background: var(--soft); color: var(--ink-2);
