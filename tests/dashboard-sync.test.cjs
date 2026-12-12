@@ -4,10 +4,25 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const test = require('node:test');
 const {page, connected, fixture, key, original, response, revision} = require('./dashboard-harness.cjs');
-const {heatTier, isUnder} = require('../docs/js/domain.js');
+const {heatTier, isUnder, calendarLayout, calendarMonths} = require('../docs/js/domain.js');
 const docs = path.resolve(__dirname, '../docs');
 const booked = app => app.nodes().find(n => n.tag === 'a' && n.textContent === 'Book');
 const history = price => ({group: {[key]: [['2026-12-11T09:00:00Z', price, null, null]]}});
+
+test('phone prices stay with their check-in month when one week crosses New Year', () => {
+  const dates = ['2027-01-08', '2027-01-01', '2026-12-31', '2026-12-10'];
+  const layout = calendarLayout(dates.map(check_in => ({check_in, price: 97000})), 97000, null);
+  const [dec, jan] = calendarMonths(layout.cells);
+  assert.deepEqual(dec.cells.map(c => c.day), [10, 31]);
+  assert.deepEqual(jan.cells.map(c => c.day), [1, 8]);
+  assert.equal(dec.month, '2026-12');
+  assert.equal(jan.month, '2027-01');
+  assert.equal(dec.cols, 4);
+  assert.equal(jan.cols, 2);
+  assert.equal(dec.cells[1].col, jan.first);
+  assert.deepEqual(layout.cells.map(c => c.stay.check_in), dates);
+  assert.deepEqual(calendarMonths([]), []);
+});
 
 test('a cold load cannot mix the latest config with an earlier priced stay', async () => {
   const app = await connected({...original, from: '2027-02-05', to: '2027-02-07', adults: 3,

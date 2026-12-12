@@ -169,7 +169,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
   border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent);
 }
 .banner b { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); margin-right: 6px; }
-.banner a { color: var(--accent); font-weight: 500; }
+.banner a { color: color-mix(in srgb, var(--accent) 86%, var(--ink)); font-weight: 500; }
 
 .note {
   margin: 14px 0 0; padding: 9px 12px; border-radius: 12px; background: var(--soft);
@@ -455,35 +455,52 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 .chart .hl { fill: var(--money); stroke: var(--card); stroke-width: 2; }
 .chart .cursor { stroke: var(--ink-2); stroke-width: 1; opacity: .45; }
 
-/* Heatmap: check-in calendar, weeks as columns */
-.cal-wrap { padding: 2px 16px 16px; overflow-x: auto; }
+/* The same check-in buttons form month blocks on phones and a timeline on larger screens. */
+.cal-unit { color: var(--muted); font-size: 12px; }
+.cal-wrap { padding: 4px 16px 16px; overflow-x: auto; }
 .cal {
-  --cell: 22px;
-  display: grid; width: max-content; gap: 3px;
-  grid-template-columns: 14px repeat(var(--cols, 1), var(--cell));
-  grid-template-rows: 16px repeat(var(--rows, 7), var(--cell));
   font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
 }
-@media (max-width: 719px) { .cal { --cell: 19px; } }
-/* Wide screens: the calendar fills the card, one column per week, with the compact price in each cell. */
+.cal .cell {
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cal .cell .d { font-size: 11px; color: var(--ink-2); font-weight: 500; }
+.cal .cell .p { font-size: 12px; color: var(--ink); font-weight: 600; }
+.cal .cell.under .p { font-weight: 700; }
+@media (max-width: 719px) {
+  .cal > .mon, .cal > .wd { display: none; }
+  .cal-month {
+    display: grid;
+    grid-template-columns: 24px repeat(var(--weeks), minmax(0, 1fr));
+    grid-template-rows: auto repeat(var(--rows), minmax(44px, auto));
+    gap: 5px;
+  }
+  .cal-month + .cal-month { margin-top: 14px; }
+  .month-name { grid-column: 1 / -1; color: var(--ink); font-size: 12px; font-weight: 600; }
+  .month-day { grid-column: 1; align-self: center; }
+  .cal .cell { grid-column: var(--month-week); padding: 4px 0; }
+  .cal .cell.sold .d { color: var(--muted); }
+}
 @media (min-width: 720px) {
   .cal {
-    width: 100%;
-    grid-template-columns: 24px repeat(var(--cols, 1), minmax(46px, 1fr));
-    grid-template-rows: 18px repeat(var(--rows, 7), 32px);
+    display: grid;
+    gap: 3px;
+    grid-template-columns: 24px repeat(var(--cols, 1), minmax(42px, 1fr));
+    grid-template-rows: 18px repeat(var(--rows, 7), minmax(36px, auto));
   }
-  .cal .cell { width: 100%; height: 32px; font-size: 11.5px; line-height: 1; }
-  .cal .cell { flex-direction: column; gap: 2px; line-height: 1; }
-  .cal .cell .d { font-size: 10px; color: var(--muted); font-weight: 500; }
-  .cal .cell .p { font-size: 11.5px; color: var(--ink); font-weight: 600; }
-  .cal .cell.under .p { font-weight: 700; }
+  .cal-month { display: contents; }
+  .month-name, .month-day { display: none; }
+  .cal .wd { display: grid; place-items: center; font-size: 11px; }
+  .cal .cell { grid-column: var(--week); }
 }
-.cell .p { display: none; }
-@media (min-width: 720px) { .cell .p { display: inline; } }
 .cal .mon { align-self: end; white-space: nowrap; font-size: 11px; color: var(--muted); }
-.cal .wd { display: grid; place-items: center; font-size: 10px; color: var(--muted); }
 .cell {
-  width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 7px;
+  padding: 0; border: 0; border-radius: 7px;
   display: flex; align-items: center; justify-content: center; background: transparent; color: var(--ink);
   font-size: 10px; font-weight: 500; cursor: pointer; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
