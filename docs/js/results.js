@@ -1,7 +1,7 @@
 import {
   DASH, WEEKDAY_LETTER, WEEKDAY_NAME, isNumber, roundHalfUp, formatPln, formatCompactPln,
   formatSignedPct, formatSignedPln, formatStay, formatWindow, isPriced, stayFlags, orderStays,
-  alertUnder, defaultRows, bookUrl, copyText, calendarLayout
+  alertUnder, defaultRows, bookUrl, copyText, calendarLayout, calendarMonths, formatDay
 } from "./domain.js";
 import {
   findById, todayIso, nightsBetween, nightsText, adultsText, effectiveConfig, isTrackedStay,
@@ -63,12 +63,16 @@ export function createResults({
     var row = findByAttr("data-row", key);
     if (row) {
       toggleRow(search, stay, row);
-      row.scrollIntoView({ block: "nearest" });
-      return;
+    } else {
+      state.showAll[search.id] = true;
+      state.open[key] = true;
+      renderApp();
+      row = findByAttr("data-row", key);
     }
-    state.showAll[search.id] = true;
-    state.open[key] = true;
-    renderApp();
+    if (row) {
+      row.querySelector(".stay-btn").focus({ preventScroll: true });
+      row.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function copyDates(button, stay, adults) {
@@ -267,7 +271,10 @@ export function createResults({
 
   function heatCard(search, ref) {
     var card = el("section", { class: "card heat" });
-    card.appendChild(el("div", { class: "card-head" }, [el("h3", { text: "By check-in" })]));
+    card.appendChild(el("div", { class: "card-head" }, [
+      el("h3", { text: "By check-in" }),
+      el("span", { class: "cal-unit", text: "Stay total in zł" })
+    ]));
     var hasAlert = alertUnder(search) !== null;
     var nearText = hasAlert ? "At or up to 10% above the limit" : "Within 10% above the cheapest";
     var midText = hasAlert ? "10 to 25% above the alert" : "10 to 25% above the cheapest";
@@ -295,25 +302,42 @@ export function createResults({
       node.style.gridRow = String(lane + 2);
       grid.appendChild(node);
     });
-    layout.cells.forEach(function (c) {
+    function dayButton(c, month) {
       var key = search.id + "|" + c.stay.key;
       var label = (isPriced(c.stay) ? formatPln(c.stay.price) : "Sold out") + " · " + formatStay(c.stay.check_in, c.stay.check_out);
+      var price = isPriced(c.stay) ? formatCompactPln(c.stay.price) : null;
       var cell = el("button", {
         type: "button",
         class: "cell " + c.tier,
-        "aria-label": label,
+        "aria-description": "Check out " + formatDay(c.stay.check_out) + (price && c.stay.price % 100 ? ". Total " + formatPln(c.stay.price) : ""),
         "aria-pressed": state.open[key] ? "true" : "false",
         "data-heat": key,
         "data-focus": "heat|" + key,
         "data-tip": label
       }, [
+        el("span", { class: "sr-only", text: WEEKDAY_NAME[c.row] + " " + month.name + " " }),
         el("span", { class: "d", text: String(c.day) }),
-        isPriced(c.stay) ? el("span", { class: "p", text: formatCompactPln(c.stay.price) }) : null
+        el("span", { class: "sr-only", text: ", " + month.month.slice(0, 4) + ". " }),
+        price ? el("span", { class: "p", text: price }) : null,
+        el("span", { class: "sr-only", text: price ? " zł" : "Sold out" })
       ]);
-      cell.style.gridColumn = String(c.col + 2);
+      cell.style.setProperty("--week", String(c.col + 2));
+      cell.style.setProperty("--month-week", String(c.col - month.first + 2));
       cell.style.gridRow = String(c.lane + 2);
       cell.addEventListener("click", function () { heatClick(search, c.stay); });
-      grid.appendChild(cell);
+      return cell;
+    }
+    calendarMonths(layout.cells).forEach(function (month) {
+      var block = el("div", { class: "cal-month" });
+      block.style.setProperty("--weeks", String(month.cols));
+      block.appendChild(el("div", { class: "month-name", text: month.name + " " + month.month.slice(0, 4) }));
+      layout.weekdays.forEach(function (day, lane) {
+        var node = el("div", { class: "month-day", text: WEEKDAY_NAME[day].slice(0, 3), "aria-hidden": "true" });
+        node.style.gridRow = String(lane + 2);
+        block.appendChild(node);
+      });
+      month.cells.forEach(function (cell) { block.appendChild(dayButton(cell, month)); });
+      grid.appendChild(block);
     });
     card.appendChild(el("div", { class: "cal-wrap" }, [grid]));
     return card;

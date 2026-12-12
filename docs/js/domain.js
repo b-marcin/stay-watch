@@ -478,3 +478,20 @@ export function calendarLayout(stays, ref, under) {
   }
   return { cols: cols, cells: cells, months: months, weekdays: weekdays };
 }
+
+/* A week spanning two months stays together on the wide timeline. On a
+   phone each check-in belongs to its own calendar month. */
+export function calendarMonths(cells) {
+  var groups = [];
+  cells.slice().sort(function (a, b) { return a.col - b.col || a.row - b.row; }).forEach(function (cell) {
+    var month = cell.stay.check_in.slice(0, 7);
+    var group = groups[groups.length - 1];
+    if (!group || group.month !== month) {
+      group = { month: month, name: MONTH_SHORT[Number(month.slice(5)) - 1], first: cell.col, cells: [] };
+      groups.push(group);
+    }
+    group.cols = cell.col - group.first + 1;
+    group.cells.push(cell);
+  });
+  return groups;
+}
