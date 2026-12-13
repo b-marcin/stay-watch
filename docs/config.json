@@ -14,7 +14,7 @@
       "id": "s1",
       "name": null,
       "from": "2026-12-01",
-      "to": "2027-03-31",
+      "to": "2027-04-30",
       "nights": 2,
       "must_include": [
         "sat"
