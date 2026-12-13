@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-12T19:31:22+01:00",
+  "scanned_at": "2026-12-13T10:09:57+01:00",
   "config_revision": "cb8ec1fce87ae03093ee4451e793e6df509fb2f4",
   "searches": [
     {
@@ -39,7 +39,7 @@
           "per_night": 52600,
           "recent_lowest": 100700,
           "original": null,
-          "rooms_left": 27,
+          "rooms_left": 26,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -84,25 +84,6 @@
           "cancel": "non-refundable"
         },
         {
-          "key": "2026-12-12_2026-12-14",
-          "check_in": "2026-12-12",
-          "check_out": "2026-12-14",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 2,
-          "previous_price": 122600,
-          "alert_match": true,
-          "price": 114200,
-          "per_night": 57100,
-          "recent_lowest": 116200,
-          "original": null,
-          "rooms_left": 4,
-          "offer_name": "Cena dnia - oferta elastyczna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "free until 3 days before"
-        },
-        {
           "key": "2027-01-09_2027-01-11",
           "check_in": "2027-01-09",
           "check_out": "2027-01-11",
@@ -134,7 +115,7 @@
           "per_night": 62400,
           "recent_lowest": 122000,
           "original": null,
-          "rooms_left": 27,
+          "rooms_left": 26,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -635,7 +616,7 @@
       "per_night": 52600,
       "recent_lowest": 100700,
       "original": null,
-      "rooms_left": 27,
+      "rooms_left": 26,
       "offer_name": "Oferta bezzwrotna",
       "room_name": "Standard Room",
       "meal_plan": "breakfast",
@@ -645,5 +626,5 @@
       "lowest_seen": 100500
     }
   ],
-  "history_revision": "476a0179144a08b2188110b9acbaeb2b1c1d44605b31982c173a975dd308920a"
+  "history_revision": "96688e8f63186f4334f8e695896947b9ed1c98142cfffc9c89abcbe15d49ede9"
 }
