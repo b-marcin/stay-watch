@@ -1,6 +1,6 @@
 {
-  "scanned_at": "2026-12-16T20:30:08+01:00",
-  "config_revision": "3d97d2b352e905c4564b1d9915af28b43a46e4e9",
+  "scanned_at": "2026-12-16T21:52:59+01:00",
+  "config_revision": "9475a108f887229f7a38e06681161eefbaa871b0",
   "searches": [
     {
       "id": "s1",
@@ -398,7 +398,7 @@
           "alert_match": true,
           "price": 118300,
           "per_night": 59150,
-          "recent_lowest": 134600,
+          "recent_lowest": 135100,
           "original": null,
           "rooms_left": 34,
           "offer_name": "Oferta bezzwrotna",
@@ -751,32 +751,6 @@
       ]
     }
   ],
-  "tracked": [
-    {
-      "id": "2027-01-02_2027-01-04_a2",
-      "key": "2027-01-02_2027-01-04",
-      "check_in": "2027-01-02",
-      "check_out": "2027-01-04",
-      "nights": 2,
-      "adults": 2,
-      "codes": [],
-      "added": "2026-11-09",
-      "history_key": "adults=2;codes=;offers=;rooms=",
-      "sold_out": false,
-      "offer_count": 3,
-      "price": 105400,
-      "per_night": 52700,
-      "recent_lowest": 100700,
-      "original": null,
-      "rooms_left": 24,
-      "offer_name": "Oferta bezzwrotna",
-      "room_name": "Standard Room",
-      "meal_plan": "breakfast",
-      "cancel": "non-refundable",
-      "previous_price": 105000,
-      "first_price": 100900,
-      "lowest_seen": 100500
-    }
-  ],
+  "tracked": [],
   "history_revision": "f815010ae1bd10b0ab861bf9c305a98037132d992e93be0f16b5d262bea0e7ae"
 }

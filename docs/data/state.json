@@ -33,14 +33,7 @@
     }
   },
   "alert_baselines": {},
-  "tracked": {
-    "2027-01-02_2027-01-04_a2": {
-      "added": "2026-11-09",
-      "first_price": 100900,
-      "last_seen_price": 105400,
-      "lowest_seen": 100500
-    }
-  },
+  "tracked": {},
   "consecutive_failures": 0,
   "seen_prices": true
 }
