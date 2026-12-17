@@ -115,14 +115,26 @@ function fixture(search = original, intercept) {
   const repo = {
     config: { version: 2, searches: [structuredClone(search)], tracked: [] },
     writes: [], reads: [], snapshot: structuredClone(latest), history: {},
-    committed: '2026-12-11T09:00:00Z', head: 'test-head'
+    committed: '2026-12-11T09:00:00Z', head: 'test-head', blobs: new Map()
   };
-  repo.snapshot.config_revision = revision({version: 2, searches: [original], tracked: []});
+  const keep = config => {
+    const sha = revision(config);
+    repo.blobs.set(sha, encodeConfig(config));
+    return sha;
+  };
+  repo.snapshot.config_revision = keep({version: 2, searches: [original], tracked: []});
   repo.network = async (url, opts) => {
+    keep(repo.config);
     const location = new URL(url, 'https://owner.github.io/watch/');
     if (location.pathname.endsWith('/commits')) {
       if (repo.apiError) return response({}, repo.apiError);
       return response([{sha: repo.head, commit: {committer: {date: repo.committed}}}]);
+    }
+    const blob = location.pathname.split('/git/blobs/')[1];
+    if (blob) {
+      assert.match(opts.headers.Accept, /raw/);
+      if (repo.blobError) return response({}, repo.blobError);
+      return repo.blobs.has(blob) ? response(repo.blobs.get(blob)) : response({}, 404);
     }
     const api = location.hostname === 'api.github.com';
     const file = location.pathname.split(api ? '/docs/' : '/watch/')[1];

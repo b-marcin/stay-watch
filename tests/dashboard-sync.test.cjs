@@ -7,6 +7,11 @@ const {page, connected, fixture, key, original, response, revision} = require('.
 const {heatTier, isUnder, calendarLayout, calendarMonths} = require('../docs/js/domain.js');
 const docs = path.resolve(__dirname, '../docs');
 const booked = app => app.nodes().find(n => n.tag === 'a' && n.textContent === 'Book');
+const card = (app, trip) => app.nodes().find(n => n.attrs['data-trip'] === trip.id)?.textContent;
+const trip = {id: '2027-02-05_2027-02-07_a2', check_in: '2027-02-05', check_out: '2027-02-07',
+              adults: 2, codes: [], added: '2026-12-01'};
+const tripRow = (trip, price) => ({...trip, key: trip.check_in + '_' + trip.check_out, nights: 2,
+                                   price, per_night: price / 2, sold_out: false, history_key: 'trip'});
 const history = price => ({group: {[key]: [['2026-12-11T09:00:00Z', price, null, null]]}});
 
 test('phone prices stay with their check-in month when one week crosses New Year', () => {
@@ -52,7 +57,95 @@ test('tracking uses the displayed dates, party and promo codes and aborts if the
   assert.equal(trip.adults, 2);
   assert.equal(trip.check_in, original.from);
   assert.equal(trip.check_out, original.to);
-  assert.equal(booked(app), undefined);
+  assert.ok(booked(app));
+});
+
+test('starring keeps the prices through polls, reloads and more stars until its scan arrives', async () => {
+  const repo = fixture();
+  repo.config.tracked = [trip];
+  repo.snapshot.tracked = [tripRow(trip, 70000)];
+  repo.snapshot.config_revision = revision(repo.config);
+  repo.history = history(90000);
+  const star = app => app.field('track|s|' + key);
+  const open = async () => {
+    const app = page(repo.network);
+    await app.ready;
+    return app;
+  };
+  const waits = (app, pressed) => {
+    assert.ok(app.nodes().some(n => n.attrs['data-row'] === 's|' + key), 'search prices stay');
+    assert.match(card(app, trip), /700.*Book/);
+    assert.equal(star(app).attrs['aria-pressed'], String(pressed));
+    assert.deepEqual(app.state.history, repo.history);
+    assert.ok(app.state.pending);
+    assert.equal(app.timers.size, 1);
+    if (pressed) assert.match(card(app, repo.config.tracked[1]), /Scanning/);
+  };
+  let app = await open();
+  assert.equal(app.state.pending, null);
+  for (const pressed of [true, false, true]) {
+    await star(app).dispatch();
+    waits(app, pressed);
+    assert.match(app.get('app').textContent, /Saved\. Awaiting scan\./);
+    await app.refresh();
+    waits(app, pressed);
+    assert.match(app.get('app').textContent, /Saved\. Awaiting scan\./);
+    app = await open();
+    waits(app, pressed);
+  }
+  const starred = repo.config.tracked[1];
+  repo.snapshot.tracked.push(tripRow(starred, 90000));
+  repo.snapshot.scanned_at = '2026-12-11T12:01:00Z';
+  repo.snapshot.config_revision = revision(repo.config);
+  await app.refresh();
+  assert.equal(app.state.pending, null);
+  assert.equal(app.timers.size, 0);
+  assert.match(card(app, starred), /900.*Book/);
+  repo.config = {...repo.config, tracked: [{...trip, added: '2026-12-11'}, starred]};
+  await app.refresh();
+  assert.match(card(app, trip), /Scanning/, 'a restarted trip cannot reuse its earlier tracking period');
+  assert.match(card(app, starred), /900.*Book/);
+});
+
+test('a star cannot bring back prices from before a pending search edit', async () => {
+  const app = await connected();
+  const other = page(app.repo.network);
+  await other.ready;
+  app.field('edit|s').dispatch();
+  app.type('ed|under', '1250');
+  await app.submit();
+  await other.field('track|s|' + key).dispatch();
+  assert.equal(app.repo.config.tracked.length, 1);
+  const reopened = page(app.repo.network);
+  await Promise.all([app.refresh(), reopened.ready]);
+  for (const tab of [other, app, reopened]) {
+    assert.equal(tab.state.latest, null);
+    assert.ok(tab.state.pending);
+  }
+  await other.refresh();
+  assert.equal(other.state.latest, null);
+});
+
+test('prices held after a star survive failed reads but need the scanned config on a cold load', async () => {
+  const app = await connected();
+  await app.field('track|s|' + key).dispatch();
+  app.repo.snapshot.last_attempt = {at: '2026-12-11T12:01:00Z', status: 'unavailable'};
+  await app.refresh();
+  assert.match(app.get('notes').textContent, /Latest scan unavailable.*last successful/);
+  assert.ok(app.state.pending);
+  app.repo.blobError = 503;
+  await app.refresh();
+  assert.ok(booked(app));
+  assert.equal(app.state.error, true);
+  assert.equal(app.timers.size, 1);
+  app.repo.blobError = 0;
+  app.repo.blobs.clear();
+  const cold = page(app.repo.network);
+  await cold.ready;
+  assert.equal(cold.state.error, false);
+  assert.equal(cold.state.fromApi, true);
+  assert.equal(cold.state.latest, null);
+  assert.ok(cold.state.pending);
 });
 
 test('a 409 cannot re-enable a disabled alert, and the draft survives', async () => {
@@ -139,10 +232,10 @@ test('returning to the same config bytes waits for a new scan, even across a rel
   }
   assert.equal(app.state.pending.revision, app.repo.snapshot.config_revision);
   await app.refresh();
-  assert.equal(app.state.latest, null);
+  assert.ok(app.state.pending);
   const reopened = page(app.repo.network);
   await reopened.ready;
-  assert.equal(reopened.state.latest, null);
+  assert.ok(reopened.state.pending);
   app.repo.snapshot.scanned_at = '2026-12-11T12:01:00Z';
   delete app.repo.snapshot.config_revision;
   await app.refresh();
