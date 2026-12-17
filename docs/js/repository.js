@@ -176,7 +176,10 @@ async function fromGitHub(fetch, connection) {
     lastCommit(fetch, connection, "&path=docs/config.json&sha=" + ref)
   ]);
   if (!config) throw new Error(ghErrorText(404));
-  return {config, latest, history, committed: Date.parse(change.commit.committer.date), source: "api"};
+  const scanned = latest?.value?.config_revision;
+  const scannedConfig = typeof scanned === "string" && scanned !== await configHash(config.bytes)
+    ? await fetchFile(fetch, github + repo + "/git/blobs/" + encodeURIComponent(scanned), ghRawHeaders(token)) : null;
+  return {config, latest, history, scannedConfig, committed: Date.parse(change.commit.committer.date), source: "api"};
 }
 
 export async function readFiles({fetch, connection, sampleName, location, useApi, onRejected}) {

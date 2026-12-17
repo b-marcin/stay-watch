@@ -8,7 +8,7 @@ Searches and tracked trips are edited on the dashboard. One-time setup is a fine
 
 **Add search** opens a draft. Cancel discards it without writing to GitHub. Save commits one change to `docs/config.json`. If two people change different fields, the dashboard merges them. If a field conflicts or another editor removed an alert you were changing, the dashboard keeps your draft open. Copy any edits you want to keep before reloading.
 
-You can also edit `docs/config.json` directly. A commit to that file on `main` requests a scan. The dashboard shows **Awaiting scan** until it can verify a result for the saved settings. It checks every 20 seconds for up to 10 minutes, then checks again when you return to the tab. GitHub Actions and Pages can both be delayed.
+You can also edit `docs/config.json` directly. A commit to that file on `main` requests a scan. The dashboard shows **Awaiting scan** until it can verify a result for the saved settings. It checks every 20 seconds for up to 10 minutes, then checks again when you return to the tab. Tracking or untracking a stay keeps the current prices on screen during that wait. Changing a search hides them. GitHub Actions and Pages can both be delayed.
 
 A search name is optional. Leave it null and the scan names the search from its dates, for example `1 Dec – 8 Dec`.
 

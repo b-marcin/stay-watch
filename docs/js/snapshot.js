@@ -59,17 +59,22 @@ function alertFields(alert) {
   return a ? [a.under, a.again_cheaper_by, a.require.discounted, a.require.drop_pct, a.require.recent_low] : null;
 }
 
-function consistentParties(config, latest) {
+// The part of a scan that the current config can show, or null. Tracked trips never affect
+// search results, so a scan stays usable when only they changed since its own config.
+export function displayableScan(scannedConfig, config, scan) {
+  const searchesOnly = c => ({...c, tracked: undefined});
+  if (!scan?.scanned_at || !scannedConfig || !sameJson(searchesOnly(scannedConfig), searchesOnly(config))) return null;
   const effective = effectiveConfig(config);
   const agrees = (s, row) => s && s.adults === row.adults && sameJson(s.codes, row.codes);
-  return effective.searches.length === latest.searches.length && latest.searches.every(row => {
+  const consistent = effective.searches.length === scan.searches.length && scan.searches.every(row => {
     const s = findById(effective.searches, row.id);
     return agrees(s, row) && s.from === row.window_start && s.to === row.window_end && s.nights === row.nights &&
       sameJson(alertFields(s.alert), alertFields(row.alert));
-  }) && latest.tracked.every(row => {
+  });
+  return consistent ? {...scan, tracked: scan.tracked.filter(row => {
     const t = findById(effective.tracked, row.id);
     return agrees(t, row) && t.check_in === row.check_in && t.check_out === row.check_out && t.added === row.added;
-  });
+  })} : null;
 }
 
 function validPoint(point) {
@@ -108,14 +113,16 @@ export async function assembleSnapshot(files, sample, pending) {
   const unavailable = scan?.last_attempt || null;
   const sameEdit = pending && revision === pending.revision;
   const after = Math.max(files.committed || 0, sameEdit ? pending.committed || 0 : 0);
-  const matches = scan && scan.scanned_at && (sample || (
-    revision === scan.config_revision && scanned >= after &&
-    (!sameEdit || (scanned > pending.previous && !unavailable)) && consistentParties(config, scan)
+  const sameConfig = !sample && revision === scan?.config_revision;
+  const latest = sample ? (scan?.scanned_at ? scan : null) :
+    displayableScan(sameConfig ? config : files.scannedConfig?.value, config, scan);
+  const settled = !!latest && (!!sample || (
+    sameConfig && scanned >= after && (!sameEdit || (scanned > pending.previous && !unavailable)) &&
+    latest.tracked.length === scan.tracked.length
   ));
-  const latest = matches ? scan : null;
   const history = latest ? await verifiedHistory(files.history, latest) : null;
   return {
-    revision, config, latest, unavailable, history: history || {}, historyFailed: !!latest && !history,
+    revision, config, latest, settled, unavailable, history: history || {}, historyFailed: !!latest && !history,
     source: files.source, committed: files.committed, scanned
   };
 }
