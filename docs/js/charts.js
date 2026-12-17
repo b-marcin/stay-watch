@@ -47,12 +47,11 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
       role: "img",
       tabindex: "0"
     });
-    var lastPriced = null;
-    series.points.forEach(function (p) { if (p.price !== null) lastPriced = p; });
+    var latest = series.points.at(-1);
     var lowest = null;
     series.points.forEach(function (p) { if (p.price !== null && (lowest === null || p.price < lowest)) lowest = p.price; });
     svg.setAttribute("aria-label", "Price history: " + series.points.length + " records, lowest " +
-      formatPln(lowest) + (lastPriced ? ", latest " + formatPln(lastPriced.price) : ", none priced now"));
+      formatPln(lowest) + (latest.price === null ? ", sold out now" : ", latest " + formatPln(latest.price)));
 
     geo.yTicks.forEach(function (tick) {
       svg.appendChild(svgEl("line", { class: "grid", x1: geo.plot.left, x2: geo.plot.right, y1: tick.y, y2: tick.y }));
@@ -110,7 +109,7 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
 
     function describe(i) {
       var dot = geo.dots[i];
-      var sub = formatDayMonthTime(dot.t, series.offset) + (dot.offer ? " · " + dot.offer : "");
+      var sub = formatDayMonthTime(dot.t, series.points[i].offset) + (dot.offer ? " · " + dot.offer : "");
       return { main: dot.price === null ? "Sold out" : formatPln(dot.price), sub: sub };
     }
 

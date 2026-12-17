@@ -1,6 +1,6 @@
 import {
   hasOwn, sameJson, findById, nightsBetween, configObject, configInteger, configTexts,
-  configDate, configAlert, readConfig, effectiveAlert, effectiveConfig
+  configDate, configAlert, readConfig, effectiveAlert, effectiveConfig, staysToCheck
 } from "./config.js";
 
 // Hash the received bytes, including any BOM and the final newline.
@@ -22,7 +22,9 @@ function price(value) {
 }
 
 function instant(value) {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
+  return typeof value === "string" && configDate(value.slice(0, 10)) &&
+    /^T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/.test(value.slice(10)) &&
+    Number.isFinite(Date.parse(value));
 }
 
 function validStay(stay) {
@@ -30,6 +32,7 @@ function validStay(stay) {
     stay.key === stay.check_in + "_" + stay.check_out &&
     configInteger(stay.nights) && nightsBetween(stay.check_in, stay.check_out) === stay.nights &&
     typeof stay.sold_out === "boolean" &&
+    (stay.sold_out || stay.rooms_left == null || configInteger(stay.rooms_left)) &&
     (stay.sold_out ? stay.price === null && !stay.alert_match : price(stay.price) && stay.per_night === Math.floor(stay.price / stay.nights)) &&
     (!hasOwn(stay, "alert_match") || typeof stay.alert_match === "boolean");
 }
@@ -59,15 +62,26 @@ function alertFields(alert) {
   return a ? [a.under, a.again_cheaper_by, a.require.discounted, a.require.drop_pct, a.require.recent_low] : null;
 }
 
+function matchesPlan(search, stays, day) {
+  const count = (from, to) => staysToCheck(from, to, search.nights, search.must_include, day);
+  return stays.length === count(search.from, search.to) &&
+    new Set(stays.map(stay => stay.key)).size === stays.length &&
+    stays.every(stay => count(stay.check_in, stay.check_out) === 1);
+}
+
 function consistentParties(config, latest) {
   const effective = effectiveConfig(config);
-  const agrees = (s, row) => s && s.adults === row.adults && sameJson(s.codes, row.codes);
-  return effective.searches.length === latest.searches.length && latest.searches.every(row => {
-    const s = findById(effective.searches, row.id);
+  const day = latest.scanned_at.slice(0, 10);
+  const active = effective.tracked.filter(t => t.check_in >= day);
+  const agrees = (s, row) => row && s.adults === row.adults && sameJson(s.codes, row.codes);
+  return effective.searches.length === latest.searches.length && effective.searches.every(s => {
+    const row = findById(latest.searches, s.id);
     return agrees(s, row) && s.from === row.window_start && s.to === row.window_end && s.nights === row.nights &&
-      sameJson(alertFields(s.alert), alertFields(row.alert));
-  }) && latest.tracked.every(row => {
-    const t = findById(effective.tracked, row.id);
+      (!hasOwn(row, "top") || row.top === s.top) &&
+      (!hasOwn(row, "must_include") || sameJson(row.must_include, s.must_include)) &&
+      sameJson(alertFields(s.alert), alertFields(row.alert)) && matchesPlan(s, row.stays, day);
+  }) && active.length === latest.tracked.length && active.every(t => {
+    const row = findById(latest.tracked, t.id);
     return agrees(t, row) && t.check_in === row.check_in && t.check_out === row.check_out && t.added === row.added;
   });
 }
@@ -84,7 +98,8 @@ async function verifiedHistory(file, latest) {
   for (const bucket of Object.values(history)) {
     if (!configObject(bucket)) return null;
     for (const series of Object.values(bucket)) {
-      if (!Array.isArray(series) || !series.every(validPoint)) return null;
+      if (!Array.isArray(series) || !series.every((point, i) =>
+        validPoint(point) && (!i || Date.parse(series[i - 1][0]) <= Date.parse(point[0])))) return null;
     }
   }
   if (latest.history_revision && await digest("SHA-256", file.bytes) !== latest.history_revision) return null;
@@ -110,7 +125,7 @@ export async function assembleSnapshot(files, sample, pending) {
   const after = Math.max(files.committed || 0, sameEdit ? pending.committed || 0 : 0);
   const matches = scan && scan.scanned_at && (sample || (
     revision === scan.config_revision && scanned >= after &&
-    (!sameEdit || (scanned > pending.previous && !unavailable)) && consistentParties(config, scan)
+    (!sameEdit || scanned > pending.previous) && consistentParties(config, scan)
   ));
   const latest = matches ? scan : null;
   const history = latest ? await verifiedHistory(files.history, latest) : null;

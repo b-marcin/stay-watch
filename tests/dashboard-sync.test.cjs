@@ -55,6 +55,65 @@ test('tracking uses the displayed dates, party and promo codes and aborts if the
   assert.equal(booked(app), undefined);
 });
 
+test('a stale untrack cannot delete a trip another editor started tracking again', async () => {
+  const id = key + '_a2';
+  for (const control of ['track|s|' + key, 'untrack|' + id]) {
+    const repo = fixture();
+    const trip = {id, check_in: original.from, check_out: original.to, adults: 2, added: '2026-12-10'};
+    repo.config.tracked.push(trip);
+    repo.snapshot.config_revision = revision(repo.config);
+    repo.snapshot.tracked.push({...repo.snapshot.searches[0].stays[0], ...trip, codes: [], history_key: 'group'});
+    const app = page(repo.network);
+    await app.ready;
+    trip.added = '2026-12-11';
+    await app.field(control).dispatch();
+    await new Promise(setImmediate);
+    assert.equal(repo.writes.length, 0, control);
+    assert.match(app.get('notes').textContent, /changed/i);
+  }
+});
+
+test('a matching revision cannot hide duplicate searches or missing active trips', async () => {
+  for (const issue of ['duplicate', 'missing', 'expired', 'top', 'weekday']) {
+    const repo = fixture();
+    if (issue === 'duplicate') {
+      repo.config.searches.push({...original, id: 'second'});
+      repo.snapshot.searches.push(structuredClone(repo.snapshot.searches[0]));
+    } else if (issue === 'top') {
+      repo.snapshot.searches[0].top = null;
+    } else if (issue === 'weekday') {
+      repo.snapshot.searches[0].must_include = ['thu'];
+    } else {
+      repo.config.tracked.push({check_in: issue === 'expired' ? '2026-12-10' : '2026-12-11',
+                                check_out: '2026-12-13', adults: 2, added: '2026-12-01'});
+    }
+    repo.snapshot.config_revision = revision(repo.config);
+    const app = page(repo.network);
+    await app.ready;
+    assert.equal(!!app.state.latest, issue === 'expired', issue);
+    assert.equal(!!app.state.pending, issue !== 'expired', issue);
+  }
+});
+
+test('only a complete set of planned stays can supply booking links', async () => {
+  for (const issue of ['missing', 'duplicate', 'weekday', 'no rooms']) {
+    const repo = fixture();
+    const search = repo.snapshot.searches[0];
+    if (issue === 'missing') search.stays = [];
+    if (issue === 'duplicate') {
+      repo.config.searches[0].to = search.window_end = '2027-01-11';
+      search.stays.push(structuredClone(search.stays[0]));
+    }
+    if (issue === 'weekday') repo.config.searches[0].must_include = search.must_include = ['thu'];
+    if (issue === 'no rooms') search.stays[0].rooms_left = 0;
+    repo.snapshot.config_revision = revision(repo.config);
+    const app = page(repo.network);
+    await app.ready;
+    assert.equal(!!app.state.latest, false, issue);
+    assert.equal(!!booked(app), false, issue);
+  }
+});
+
 test('a 409 cannot re-enable a disabled alert, and the draft survives', async () => {
   const app = await connected(original, repo => {
     repo.config.searches[0].alert = null;
@@ -69,6 +128,36 @@ test('a 409 cannot re-enable a disabled alert, and the draft survives', async ()
   assert.equal(app.repo.config.searches[0].alert, null);
   assert.equal(app.field('ed|discounted').checked, true);
   assert.match(app.get('notes').textContent, /Alert changed/);
+});
+
+test('a browser reporting an incomplete number must not clear an alert', async () => {
+  const app = await connected();
+  app.field('edit|s').dispatch();
+  app.field('ed|under').validity = {badInput: true};
+  app.type('ed|under', '');
+  assert.equal(app.field('ed|save').disabled, true);
+  await app.submit();
+  assert.equal(app.repo.writes.length, 0);
+  app.field('ed|under').validity = {badInput: false};
+  app.type('ed|under', '');
+  await app.submit();
+  assert.equal(app.repo.writes.length, 1);
+  assert.equal(app.repo.config.searches[0].alert, undefined);
+});
+
+test('a search named constructor respects the top count until expanded', async () => {
+  const repo = fixture({...original, id: 'constructor', to: '2027-01-11', top: 1, alert: null});
+  const search = repo.snapshot.searches[0];
+  Object.assign(search, {id: 'constructor', window_end: '2027-01-11', top: 1, alert: null});
+  search.stays[0].alert_match = false;
+  search.stays.push({...search.stays[0], key: '2027-01-09_2027-01-11', check_in: '2027-01-09', check_out: '2027-01-11'});
+  repo.snapshot.config_revision = revision(repo.config);
+  const app = page(repo.network);
+  await app.ready;
+  const rows = () => app.nodes().filter(n => n.attrs['data-row']).length;
+  assert.equal(rows(), 1);
+  app.field('showall|constructor').dispatch();
+  assert.equal(rows(), 2);
 });
 
 test('same-field edits and deleted searches conflict while disjoint edits merge on retry', async () => {
@@ -189,6 +278,75 @@ test('visibility refreshes a stale scan and shows a failed attempt separately', 
   assert.equal(app.state.latest.scanned_at, '2026-12-11T10:00:00Z');
 });
 
+test('an older copy of the same scan cannot dismiss a known outage', async () => {
+  const app = await connected();
+  app.repo.snapshot.last_attempt = {at: '2026-12-11T11:00:00Z', status: 'unavailable'};
+  await app.refresh();
+  app.repo.apiError = 503;
+  delete app.repo.snapshot.last_attempt;
+  await app.refresh();
+  assert.match(app.get('notes').textContent, /Latest scan unavailable/);
+  app.repo.snapshot.scanned_at = '2026-12-11T12:00:00Z';
+  await app.refresh();
+  assert.equal(app.state.unavailable, null);
+});
+
+test('a later outage cannot hide a successful scan of the saved settings while polling', async () => {
+  const app = await connected();
+  app.field('edit|s').dispatch();
+  app.type('ed|under', '1100');
+  await app.submit();
+  app.repo.snapshot.searches[0].alert.under = 1100;
+  app.repo.snapshot.config_revision = revision(app.repo.config);
+  app.repo.snapshot.last_attempt = {at: '2026-12-11T15:00:00Z', status: 'unavailable'};
+  await app.refresh();
+  assert.equal(booked(app), undefined, 'the old scan still predates the save');
+  app.repo.snapshot.scanned_at = '2026-12-11T12:05:00Z';
+  await app.refresh();
+  assert.ok(booked(app));
+  assert.match(app.get('notes').textContent, /Latest scan unavailable.*last successful/);
+  assert.equal(app.state.pending, null);
+  assert.equal(app.timers.size, 0);
+});
+
+test('public refresh retires old booking links and can follow a second edit while waiting', async () => {
+  const repo = fixture();
+  repo.apiError = 503;
+  const app = page(repo.network);
+  await app.ready;
+  assert.ok(booked(app));
+  repo.config.searches[0].adults = 3;
+  await app.refresh();
+  assert.equal(booked(app), undefined);
+  assert.equal(app.state.config.searches[0].adults, 3);
+  assert.equal(app.timers.size, 1);
+  repo.config.searches[0].adults = 4;
+  repo.snapshot.searches[0].adults = 4;
+  repo.snapshot.scanned_at = '2026-12-11T12:15:00Z';
+  repo.snapshot.config_revision = revision(repo.config);
+  await app.refresh();
+  assert.match(booked(app).attrs.href, /r1_adults=4/);
+  assert.equal(app.timers.size, 0);
+});
+
+test('an older API result cannot roll back a newer observation of the same settings', async () => {
+  const app = await connected();
+  app.repo.snapshot.scanned_at = '2026-12-11T09:30:00Z';
+  await app.refresh();
+  assert.equal(app.state.latest.scanned_at, '2026-12-11T10:00:00Z');
+});
+
+test('repeated fallback reads cannot roll back an API configuration', async () => {
+  const app = await connected();
+  app.repo.apiError = 503;
+  await app.refresh();
+  app.repo.config.searches[0].adults = 3;
+  app.repo.snapshot.searches[0].adults = 3;
+  app.repo.snapshot.config_revision = revision(app.repo.config);
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 2);
+});
+
 test('history follows the accepted scan, never a held or invalid copy', async () => {
   const app = await connected();
   app.repo.history = history(90000);
@@ -214,6 +372,37 @@ test('history follows the accepted scan, never a held or invalid copy', async ()
   await app.refresh();
   assert.deepEqual(app.state.history, {});
   assert.ok(booked(app));
+});
+
+test('a matching tail cannot legitimize a later or invalid observation hidden earlier in history', async () => {
+  const app = await connected();
+  for (const when of ['2026-12-11T13:00:00Z', '2026-02-29T12:00:00Z', '2026-12-10T00:00:00']) {
+    app.repo.history = history(90000);
+    app.repo.history.group[key].unshift([when, 77000, null, null]);
+    await app.refresh();
+    assert.equal(app.state.historyFailed, true, when);
+    assert.deepEqual(app.state.history, {});
+    assert.ok(booked(app));
+  }
+});
+
+test('a sold-out chart describes current availability and keeps the original summer time', async () => {
+  const repo = fixture();
+  repo.snapshot.scanned_at = '2026-12-11T10:00:00+01:00';
+  Object.assign(repo.snapshot.searches[0].stays[0], {price: null, sold_out: true, per_night: null, alert_match: false});
+  repo.history = {group: {[key]: [
+    ['2026-10-24T00:15:00+02:00', 90000, null, null],
+    ['2026-12-11T09:00:00+01:00', null, null, null]
+  ]}};
+  const app = page(repo.network);
+  await app.ready;
+  app.nodes().find(n => n.attrs['data-row'] === 's|' + key).dispatch();
+  const svg = app.nodes().find(n => n.attrs.class === 'chart');
+  assert.match(svg.attrs['aria-label'], /sold out/i);
+  assert.match(svg.textContent, /24\sOct/);
+  svg.getBoundingClientRect = () => ({width: 400, height: 184, left: 0, top: 0});
+  svg.handlers.keydown({key: 'Home', preventDefault() {}});
+  assert.match(app.get('tipSub').textContent, /24\sOct\s00:15/);
 });
 
 test('bad rows do not crash the page and a failed fallback retains the previous full snapshot', async () => {

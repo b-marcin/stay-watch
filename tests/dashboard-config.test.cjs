@@ -64,6 +64,12 @@ test('a high allowed alert limit produces a readable number of chart ticks', () 
   assert.ok(chart.yTicks.length >= 2 && chart.yTicks.length <= 6, String(chart.yTicks.length));
 });
 
+test('intermediate date ticks use the Warsaw offset in effect on that day', () => {
+  const series = domain.historySeries([['2026-10-21T00:15:00+02:00', 90000]], '2026-10-26T23:15:00+01:00');
+  const chart = domain.chartGeometry(series, {width: 500, height: 184});
+  assert.deepEqual(chart.xTicks.map(t => t.label.split(NBSP)[0]), ['21', '23', '25', '26']);
+});
+
 test('the root index document belongs to the owner’s Pages repository', () => {
   const page = dashboard();
   assert.equal(page.repoFromLocation('owner.github.io', '/index.html'), 'owner/owner.github.io');

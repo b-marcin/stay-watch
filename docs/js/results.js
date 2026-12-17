@@ -143,7 +143,7 @@ export function createResults({
       return runEdit("tracked", function (c) {
         const fresh = findById(effectiveConfig(c).searches, search.id);
         assertSameStayContext(current, fresh);
-        return on ? removeTracked(c, entry.id) : insertTracked(c, entry);
+        return on ? removeTracked(c, entry.id, state.config) : insertTracked(c, entry);
       }, on ? "Stop tracking" : "Track stay");
     });
     return button;
@@ -468,7 +468,7 @@ export function createResults({
     }
     var untrack = el("button", { type: "button", class: "btn", text: "Untrack", disabled: !!state.editing, "data-focus": "untrack|" + cfg.id });
     untrack.addEventListener("click", guard(function () {
-      runEdit("tracked", function (c) { return removeTracked(c, cfg.id); }, "Untrack");
+      runEdit("tracked", function (c) { return removeTracked(c, cfg.id, state.config); }, "Untrack");
     }));
     foot.appendChild(untrack);
     card.appendChild(foot);

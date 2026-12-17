@@ -305,6 +305,7 @@ export function historySeries(rows, scannedAt) {
     if (!isNumber(t)) return;
     points.push({
       t: t,
+      offset: isoOffsetMinutes(row[0]),
       price: isNumber(row[1]) ? row[1] : null,
       offer: typeof row[2] === "string" ? row[2] : null,
       room: typeof row[3] === "string" ? row[3] : null
@@ -387,9 +388,13 @@ export function chartGeometry(series, opts) {
 
   var xTicks = [];
   var n = W < 420 ? 3 : 4;
+  // Interpolated ticks have no recorded UTC offset of their own.
+  var warsawDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", day: "numeric", month: "short" });
   for (var k = 0; k < n; k++) {
     var t = t0 + (t1 - t0) * k / (n - 1);
-    xTicks.push({ x: xOf(t), label: formatDayMonth(t, series.offset), anchor: k === 0 ? "start" : k === n - 1 ? "end" : "middle" });
+    var label = k === 0 ? formatDayMonth(t, pts[0].offset ?? series.offset)
+      : k === n - 1 ? formatDayMonth(t, series.offset) : warsawDay.format(t).replace(" ", NBSP);
+    xTicks.push({ x: xOf(t), label: label, anchor: k === 0 ? "start" : k === n - 1 ? "end" : "middle" });
   }
 
   /* Reference lines and their labels. Low values sit their label under the line, the rest above it; a label that

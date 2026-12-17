@@ -355,7 +355,12 @@ export function insertTracked(config, entry) {
   return next;
 }
 
-export function removeTracked(config, id) {
+export function removeTracked(config, id, shown) {
+  if (shown) {
+    const before = findById(effectiveConfig(shown).tracked, id);
+    const fresh = findById(effectiveConfig(config).tracked, id);
+    if (fresh && !sameJson(before, fresh)) throw new Error("Trip changed. Reload before untracking it.");
+  }
   var next = clone(config);
   if (next.tracked) next.tracked = next.tracked.filter(function (t) { return effectiveTracked(t).id !== id; });
   return next;
@@ -439,7 +444,8 @@ export function checkDraft(d, today) {
   var a = d.alert;
   var was = d.original ? d.original.alert : null;
   function moved(key) { return !was || !sameJson(a[key], was[key]); }
-  if (a.under.trim() !== "") {
+  if (d.invalidUnder) errors.alertUnder = "Whole złoty above 0.";
+  else if (a.under.trim() !== "") {
     if (moved("under") && parseWhole(a.under, 1, MAX_PLN) === null) errors.alertUnder = "Whole złoty above 0.";
     if (moved("again") && parseWhole(a.again, 0, MAX_PLN) === null) errors.alertAgain = "Whole złoty, 0 or more.";
     if (a.dropOn && (moved("dropOn") || moved("dropPct")) && parseWhole(a.dropPct, 1, MAX_DROP_PCT) === null) {

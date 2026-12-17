@@ -191,7 +191,11 @@ export function createEditor({
       return el("label", { class: "check" }, [box, el("span", { text: text })]);
     }
 
-    underInput = numberInput("alert-under", "Email me when a stay costs under, zł", ad.under, 1, MAX_PLN, "ed|under", function (v) { ad.under = v; });
+    underInput = numberInput("alert-under", "Email me when a stay costs under, zł", ad.under, 1, MAX_PLN, "ed|under", function (v) {
+      ad.under = v;
+      // Number inputs also return an empty string for incomplete numbers.
+      d.invalidUnder = !!underInput.validity?.badInput;
+    });
     againInput = numberInput("alert-again", "Email again only if at least this much cheaper, zł", ad.again, 0, MAX_PLN, "ed|again", function (v) { ad.again = v; });
     recentBox = checkBox("alert-recent-low", ad.recentLow, "ed|recent", function (on) { ad.recentLow = on; });
     discountBox = checkBox("alert-discounted", ad.discounted, "ed|discounted", function (on) { ad.discounted = on; });

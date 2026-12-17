@@ -48,23 +48,32 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
         (!snapshot.committed || snapshot.committed <= pending.committed)) {
       throw new Error("This read predates the saved settings.");
     }
+    const previous = state.latest ? Date.parse(state.latest.scanned_at) : pending?.previous ?? -Infinity;
+    if (latest && scanned < previous) throw new Error("This read predates the last scan.");
+    if (state.unavailable && revision === state.revision) {
+      const failedAt = Date.parse(state.unavailable.at);
+      if (!(scanned >= failedAt || Date.parse(unavailable?.at) >= failedAt)) {
+        throw new Error("This read predates the last failed attempt.");
+      }
+    }
     // A cached Pages deployment must never roll back an API read or a just-saved draft.
     if (source === "pages" && state.revision) {
-      if ((pending || state.fromApi) && revision !== state.revision) throw new Error("Pages is behind GitHub.");
-      if (state.latest && (!latest || scanned < Date.parse(state.latest.scanned_at))) {
+      if (state.fromApi && revision !== state.revision) throw new Error("Pages is behind GitHub.");
+      if ((state.latest && !latest && revision === state.revision) ||
+          (pending && latest && scanned <= previous)) {
         throw new Error("Pages is behind the last scan.");
       }
     }
     const waiting = !sampleName && !latest && (config.searches?.length || config.tracked?.length || pending);
     const sameRevision = pending && pending.revision === revision;
     state.pending = waiting ? (sameRevision ? pending :
-      beginWait("config", revision, -Infinity, snapshot.committed, false)) : null;
+      beginWait("config", revision, previous, snapshot.committed, false)) : null;
     if (pending?.saved && !sameRevision) {
       state.notice = {kind: "info", text: "The settings changed again. Showing the latest configuration."};
     }
     Object.assign(state, {
       config, revision, latest, history, historyFailed, unavailable,
-      configError: false, error: false, fromApi: source === "api"
+      configError: false, error: false, fromApi: state.fromApi || source === "api"
     });
   }
 

@@ -52,7 +52,7 @@ export function mount(window) {
     unavailable: null,
     revision: null,
     open: {},
-    showAll: {},
+    showAll: Object.create(null),
     openTrip: {},
     editing: null,
     draft: null,
