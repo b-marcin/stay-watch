@@ -193,6 +193,30 @@ def test_a_failed_outage_notification_is_retried_once_delivery_resumes(tmp_path,
     assert saved(tmp_path).load_state()["consecutive_failures"] == 0
 
 
+def test_a_rejected_recovery_survives_a_single_intervening_failure(tmp_path, mailbox):
+    store = saved(tmp_path)
+    store.save_state({"consecutive_failures": 3})
+    mailbox.fail = True
+    with pytest.raises(MailError):
+        scan(tmp_path, 100_000)
+    record_failure(store, SECRETS, OSError("feed offline"), now=NOW)
+    assert not mailbox.messages
+    mailbox.fail = False
+    scan(tmp_path, 100_000)
+    scan(tmp_path, 100_000)
+    assert [str(message["Subject"]) for message in mailbox.messages] == ["Stay Watch recovered"]
+
+
+def test_returning_at_the_same_price_after_selling_out_does_not_revive_an_old_drop(tmp_path, mailbox):
+    config = WatchConfig((SEARCH,), (trip(),))
+    for price in (100_000, 80_000, None, 80_000):
+        scan(tmp_path, price, config)
+    latest = saved(tmp_path).load_latest()
+    assert latest["searches"][0]["stays"][0]["previous_price"] == 80_000
+    assert latest["tracked"][0]["previous_price"] == 80_000
+    assert len(mailbox.messages) == 1
+
+
 def test_a_damaged_failure_counter_preserves_known_alert_prices(tmp_path, mailbox):
     store = saved(tmp_path)
     sent = {"s": {FOUND.key: 100_000}}

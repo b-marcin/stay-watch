@@ -14,6 +14,33 @@ def test_check_public_reads_docs_config(tmp_path):
     assert any(item.startswith("docs/config.json:") for item in findings)
 
 
+def test_public_check_catches_split_lines_and_json_escapes_without_printing_terms(tmp_path):
+    from stay_watch.guard import check_public
+
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "page.html").write_bytes(b"Title\nVisit Example\n  Hotel today")
+    (docs / "config.json").write_bytes(b'{\n  "name": "Ex\\u0061mple\\tHotel"\n}')
+    findings = check_public(tmp_path, ["Example Hotel"])
+    assert sorted(findings) == [
+        "docs/config.json:2: hotel term found",
+        "docs/page.html:2: hotel term found",
+    ]
+
+
+def test_an_unreadable_public_file_cannot_pass_the_public_check(tmp_path, monkeypatch):
+    from stay_watch.guard import check_tree
+
+    (tmp_path / "latest.json").write_text("{}")
+
+    def unreadable(path):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(Path, "read_bytes", unreadable)
+    findings = check_tree(tmp_path, ["Example Hotel"])
+    assert findings and "latest.json" in findings[0]
+
+
 def test_check_public_catches_an_inflected_name_nbsp_and_mixed_case(tmp_path):
     docs = tmp_path / "docs"
     docs.mkdir()

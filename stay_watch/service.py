@@ -48,11 +48,13 @@ def _alerts(scan: Scan, state: dict, history: dict) -> tuple[list[AlertHit], dic
             result.stay.key: last_recorded_price(history.get(group, {}).get(result.stay.key, []))
             for result in ranked
         }
-        previous.update(state["alert_baselines"].get(context, {}))
-        matched, _ = evaluate(
-            search, ranked, previous, state["alerts_sent"],
-            state.get("unconfirmed_alerts", {}).get(search.id),
-        )
+        uncertain = state.get("unconfirmed_alerts", {}).get(search.id, {})
+        for key, baseline in state["alert_baselines"].get(context, {}).items():
+            # An unconfirmed submission may have succeeded. Require a fresh drop
+            # from that observation, but keep retries for later definite rejections.
+            if key not in uncertain or previous.get(key) != uncertain[key]:
+                previous[key] = baseline
+        matched, _ = evaluate(search, ranked, previous, state["alerts_sent"], uncertain)
         if search.alert.drop_pct is not None and matched:
             held[context] = {hit.stay_result.stay.key: hit.previous_price for hit in matched}
         hits.extend(matched)
@@ -211,7 +213,7 @@ def _report_failure(
     state["consecutive_failures"] = count
     if count == 3:
         state["failure_notice_pending"] = True
-    state.pop("recovery_notice_pending", None)
+        state.pop("recovery_notice_pending", None)
     with store.publishing():
         store.save_state(state)
         latest = store.load_latest() or {"scanned_at": None, "searches": [], "tracked": []}

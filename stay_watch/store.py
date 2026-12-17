@@ -255,7 +255,7 @@ def trend_baseline(rows: list, current: int | None) -> int | None:
     numeric = [row[1] for row in rows if isinstance(row, list) and len(row) > 1 and isinstance(row[1], int)]
     if current is None or not numeric:
         return None
-    if numeric[-1] != current:
+    if last_recorded_price(rows) != current:
         return numeric[-1]
     if len(numeric) >= 2:
         return numeric[-2]
@@ -543,6 +543,11 @@ class Store:
 
     def _write(self, name: str, payload: dict) -> bytes:
         clean = payload if name == "state.json" else redact(payload, self.terms)
+        if name == "latest.json":
+            for section in ("searches", "tracked"):
+                for row, public in zip(payload.get(section, []), clean.get(section, [])):
+                    if any(row.get(k) != public.get(k) for k in ("id", "codes", "history_key")):
+                        raise StoreError("refusing to alter an identity in latest.json")
         text = json.dumps(clean, ensure_ascii=False, indent=2) + "\n"
         pattern = term_pattern(self.terms)
         if pattern and pattern.search(text):

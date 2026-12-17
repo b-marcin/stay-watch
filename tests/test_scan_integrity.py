@@ -161,6 +161,14 @@ def test_public_identity_is_never_rewritten(tmp_path, mail):
     assert not list(saved(tmp_path).data.glob("*.json"))
 
 
+@pytest.mark.parametrize("changes", [{"id": "examplehotel"}, {"codes": ("PROMO", "examplehotel")}])
+def test_a_redacted_identifier_cannot_silently_disagree_with_config(tmp_path, mail, changes):
+    search = replace(SEARCH, **changes)
+    with pytest.raises(StoreError, match="identity"):
+        scan(tmp_path, 100_000, WatchConfig((search,), ()))
+    assert not list(saved(tmp_path).data.glob("*.json"))
+
+
 def test_partial_file_replacement_recovers_on_a_real_io_error(tmp_path, monkeypatch, mail):
     from pathlib import Path
     scan(tmp_path, 120_000)
@@ -205,6 +213,26 @@ def test_uncertain_smtp_does_not_repeat_or_claim_acceptance(tmp_path, mail, monk
     assert saved(tmp_path).load_state()["alerts_sent"] == {}
     scan(tmp_path, 89_000, config)
     assert len(mail) == 1
+
+
+def test_an_uncertain_drop_cannot_supply_the_baseline_for_another_email(tmp_path, mail):
+    from stay_watch.notify import MailError, MailUncertain
+
+    scan(tmp_path, 100_000)
+    with patch("stay_watch.service.deliver", side_effect=MailUncertain("lost")):
+        with pytest.raises(RecordedFailure):
+            scan(tmp_path, 80_000)
+    scan(tmp_path, 79_999)
+    assert not mail
+    assert saved(tmp_path).load_state()["unconfirmed_alerts"]["s"][FOUND.key] == 80_000
+
+    # A new qualifying drop can still be retried after a definite rejection.
+    with patch("stay_watch.service.deliver", side_effect=MailError("rejected")):
+        with pytest.raises(MailError):
+            scan(tmp_path, 70_000)
+    scan(tmp_path, 70_000)
+    assert len(mail) == 1
+    assert saved(tmp_path).load_state()["alerts_sent"]["s"][FOUND.key] == 70_000
 
 
 def test_a_rejected_message_does_not_turn_published_prices_into_an_outage(tmp_path, monkeypatch):

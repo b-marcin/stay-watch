@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import os
+import re
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -43,15 +45,29 @@ def check_tree(root: Path, terms: Sequence[str]) -> list[str]:
 
 
 def _scan_file(path: Path, root: Path, pattern) -> list[str]:
-    text = _read(path)
+    try:
+        text = _read(path)
+    except OSError:
+        return [f"{path.relative_to(root).as_posix()}: could not read public file"]
     if text is None:
         return []
-    findings: list[str] = []
-    for number, line in enumerate(text.splitlines(), 1):
-        if pattern.search(line):
-            findings.append(f"{path.relative_to(root).as_posix()}:{number}: hotel term found")
-            break
-    return findings
+    match = pattern.search(text)
+    if not match and path.suffix.lower() == ".json" and "\\" in text:
+        # Inspect escaped keys and values as the dashboard will read them.
+        for token in re.finditer(r'"(?:[^"\\\r\n]|\\.)*"', text):
+            if "\\" not in token.group():
+                continue
+            try:
+                decoded = json.loads(token.group())
+            except json.JSONDecodeError:
+                continue
+            if pattern.search(decoded):
+                match = token
+                break
+    if not match:
+        return []
+    number = text.count("\n", 0, match.start()) + 1
+    return [f"{path.relative_to(root).as_posix()}:{number}: hotel term found"]
 
 
 def _files(root: Path) -> list[Path]:
@@ -100,10 +116,7 @@ def _git_tracked(root: Path) -> list[Path] | None:
 
 
 def _read(path: Path) -> str | None:
-    try:
-        data = path.read_bytes()
-    except OSError:
-        return None
+    data = path.read_bytes()
     if b"\0" in data:
         return None
     try:

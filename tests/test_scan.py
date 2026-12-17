@@ -323,6 +323,15 @@ def test_actions_search_prints_a_count_and_not_the_names(tmp_path):
     assert "Example" not in proc.stdout
 
 
+def test_actions_dry_run_keeps_the_message_and_booking_link_out_of_logs(tmp_path):
+    write_watch(tmp_path, ALERT_CONFIG)
+    proc = run_cli(tmp_path, ["scan", "--fixtures", str(FIXTURES)], {"GITHUB_ACTIONS": "true"})
+    assert proc.returncode == 0, proc.stderr
+    assert "1 alerts" in proc.stdout
+    assert "example" not in (proc.stdout + proc.stderr).casefold()
+    assert "booking.profitroom.com" not in proc.stdout
+
+
 def test_actions_search_marks_the_count_when_it_emails(monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     sent = []

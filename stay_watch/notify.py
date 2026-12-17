@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import os
 import smtplib
 import ssl
 import urllib.parse
@@ -40,7 +41,8 @@ def booking_url(slug: str, stay: Stay, adults: int) -> str:
 
 def deliver(secrets: Secrets, message: EmailMessage) -> None:
     if secrets.dry_run:
-        print(_dry_text(message))
+        if not os.environ.get("GITHUB_ACTIONS"):
+            print(_dry_text(message))
         return
     if not secrets.smtp_user or not secrets.smtp_password:
         raise MailError("SMTP_USER and SMTP_PASSWORD are required to send mail")
@@ -53,7 +55,7 @@ def deliver(secrets: Secrets, message: EmailMessage) -> None:
             smtp.login(secrets.smtp_user, secrets.smtp_password)
             try:
                 smtp.send_message(message)
-            except (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused) as exc:
+            except (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused, smtplib.SMTPNotSupportedError) as exc:
                 raise MailError("mail rejected by SMTP") from exc
             except OSError as exc:
                 raise MailUncertain("SMTP connection lost during submission") from exc
