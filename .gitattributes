@@ -1,1 +1,4 @@
 *.sh text eol=lf
+# The dashboard verifies hashes of the exact published bytes.
+docs/config.json -text
+docs/data/history.json -text

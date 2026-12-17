@@ -11,6 +11,17 @@ from stay_watch.service import execute_scan
 from stay_watch.store import Store
 
 
+def test_checkout_preserves_the_bytes_used_to_verify_dashboard_files(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    (tmp_path / ".gitattributes").write_bytes((root / ".gitattributes").read_bytes())
+    git = ["git", "-C", str(tmp_path), "-c", "core.autocrlf=true"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    for path in ("docs/config.json", "docs/data/history.json"):
+        raw = b'{"version":2}\n'
+        blob = subprocess.check_output([*git, "hash-object", "-w", "--stdin"], input=raw).strip().decode()
+        assert subprocess.check_output([*git, "cat-file", "--filters", f"--path={path}", blob]) == raw
+
+
 @pytest.mark.parametrize('newline', ['\n', '\r\n'])
 def test_config_revision_matches_git_blob_identity(tmp_path, newline):
     raw = ('{\n  "version": 2,\n  "description": "Zażółć"\n}\n').replace('\n', newline).encode('utf-8')
