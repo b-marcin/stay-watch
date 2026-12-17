@@ -6,6 +6,7 @@ import pytest
 
 from stay_watch.model import Catalog, Stay
 from stay_watch.profitroom import (
+    FixtureClient,
     HttpResult,
     ProfitroomClient,
     ProfitroomError,
@@ -82,6 +83,21 @@ def test_an_unknown_profile_does_not_inherit_another_rates_free_cancellation():
     ]}])
     assert offers[1].cancel_for(2) == "free until 3 days before"
     assert offers[1].cancel_for(3) == "cancellation terms unavailable"
+
+
+def test_nonrefundable_profile_cannot_advertise_free_cancellation():
+    offers = parse_offers([{"id": 1, "profiles": [
+        {"profileId": 2, "type": "nonref", "params": {"cancelTime": 0, "cancelUnit": "days"}},
+    ]}])
+    assert offers[1].cancel_for(2) == "non-refundable"
+
+
+def test_malformed_translation_does_not_hide_the_fallback_offer_name():
+    offers = parse_offers([{"id": 1, "translations": [
+        {"locale": "pl", "messages": 1},
+        {"locale": "en", "messages": [{"fieldName": "name", "value": "Breakfast"}]},
+    ]}])
+    assert offers[1].name == "Breakfast"
 
 
 @pytest.mark.parametrize("parse", [parse_offers, parse_rooms])
@@ -193,6 +209,29 @@ def test_a_malformed_stay_cannot_win_over_a_quote_for_the_requested_dates():
     )
     assert [quote.price for quote in quotes] == [50_000]
     assert skipped == 1
+
+
+def test_only_quotes_for_the_requested_party_can_win():
+    wrong_adults = _item(price=100)
+    wrong_adults["proposal"]["occupancy"] = {"adults": 1, "children": []}
+    with_child = _item(price=200)
+    with_child["proposal"]["occupancy"] = {"adults": 2, "children": [5]}
+    payload = [
+        {"occupancy": {"adults": 3}, "proposals": [_item(price=300)]},
+        {"occupancy": {"adults": 2}, "proposals": [wrong_adults, with_child, _item(price=500)]},
+    ]
+    client = ProfitroomClient("examplehotel", fetcher=lambda url: HttpResult(200, json.dumps(payload).encode()))
+    assert [quote.price for quote in client.quotes(STAY, 2, ())] == [50_000]
+    assert client.skipped_proposals == 3
+
+
+def test_another_partys_availability_is_not_a_sellout_or_a_valid_price():
+    with pytest.raises(ProfitroomError):
+        FixtureClient(FIXTURES).quotes(STAY, 4, ())
+    payload = b'[{"occupancy":{"adults":1},"proposals":[]}]'
+    client = ProfitroomClient("examplehotel", fetcher=lambda url: HttpResult(200, payload))
+    with pytest.raises(ProfitroomError):
+        client.quotes(STAY, 2, ())
 
 
 def test_bad_availability_is_a_clear_error():

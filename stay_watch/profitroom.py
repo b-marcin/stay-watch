@@ -102,11 +102,22 @@ def _as_int(value: object) -> int | None:
     return None
 
 
-def _parse_quote(item: object, stay: Stay) -> Quote | None:
+def _matches_occupancy(source: dict, adults: int | None) -> bool:
+    if adults is None or "occupancy" not in source:
+        return True
+    party = source["occupancy"]
+    return (
+        isinstance(party, dict)
+        and _as_int(party.get("adults")) == adults
+        and party.get("children") in (None, [], 0)
+    )
+
+
+def _parse_quote(item: object, stay: Stay, adults: int | None) -> Quote | None:
     if not isinstance(item, dict):
         return None
     proposal = item.get("proposal")
-    if not isinstance(proposal, dict):
+    if not isinstance(proposal, dict) or not _matches_occupancy(proposal, adults):
         return None
     offer_id = _as_int(proposal.get("OfferID"))
     room_id = _as_int(proposal.get("RoomID"))
@@ -146,22 +157,29 @@ def _parse_quote(item: object, stay: Stay) -> Quote | None:
     )
 
 
-def parse_availability(payload: object, stay: Stay) -> tuple[list[Quote], int]:
+def parse_availability(payload: object, stay: Stay, adults: int | None = None) -> tuple[list[Quote], int]:
     if not isinstance(payload, list):
         raise ProfitroomError("availability response is not a list")
     quotes: list[Quote] = []
     skipped = 0
+    matched_party = False
     saw_proposal = False
     for block in payload:
         if not isinstance(block, dict) or not isinstance(block.get("proposals"), list):
             raise ProfitroomError("availability entry has no proposals")
+        if not _matches_occupancy(block, adults):
+            skipped += len(block["proposals"])
+            continue
+        matched_party = True
         for item in block["proposals"]:
             saw_proposal = True
-            quote = _parse_quote(item, stay)
+            quote = _parse_quote(item, stay, adults)
             if quote is None:
                 skipped += 1
             else:
                 quotes.append(quote)
+    if payload and not matched_party:
+        raise ProfitroomError("availability response is for a different party")
     if saw_proposal and not quotes:
         raise ProfitroomError(f"no valid quotes ({skipped} proposals skipped)")
     return quotes, skipped
@@ -172,10 +190,10 @@ def _name_from_translations(translations: object) -> str | None:
     if not isinstance(translations, list):
         return None
     for block in translations:
-        if not isinstance(block, dict):
+        if not isinstance(block, dict) or not isinstance(block.get("messages"), list):
             continue
         locale = block.get("locale")
-        for message in block.get("messages") or []:
+        for message in block["messages"]:
             if (
                 isinstance(message, dict)
                 and message.get("fieldName") == "name"
@@ -195,14 +213,14 @@ def meal_plan_label(code: object) -> str:
 
 
 def cancel_label(profile: dict) -> str:
+    if profile.get("type") == "nonref":
+        return "non-refundable"
     params = profile.get("params")
     if isinstance(params, dict):
         cancel_time = params.get("cancelTime")
         cancel_unit = params.get("cancelUnit")
         if cancel_time not in (None, "") and cancel_unit not in (None, ""):
             return f"free until {cancel_time} {cancel_unit} before"
-    if profile.get("type") == "nonref":
-        return "non-refundable"
     return "no free cancellation"
 
 
@@ -280,7 +298,7 @@ class ProfitroomClient:
         key = (stay.key, adults, tuple(codes))
         if key not in self._cache:
             payload = self._get_json(availability_url(self.slug, stay, adults, codes))
-            quotes, skipped = parse_availability(payload, stay)
+            quotes, skipped = parse_availability(payload, stay, adults)
             self.skipped_proposals += skipped
             self._cache[key] = quotes
         return self._cache[key]
@@ -352,7 +370,7 @@ class FixtureClient:
             path = self.directory / f"availability_{stay.check_in.isoformat()}_{stay.check_out.isoformat()}.json"
             if path.is_file():
                 payload = json.loads(path.read_text(encoding="utf-8"))
-                quotes, skipped = parse_availability(payload, stay)
+                quotes, skipped = parse_availability(payload, stay, adults)
                 self.skipped_proposals += skipped
                 self._cache[key] = quotes
             else:
