@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-17T11:03:00+01:00",
+  "scanned_at": "2026-12-17T18:57:17+01:00",
   "config_revision": "9475a108f887229f7a38e06681161eefbaa871b0",
   "searches": [
     {
@@ -153,7 +153,7 @@
           "per_night": 52800,
           "recent_lowest": 100700,
           "original": null,
-          "rooms_left": 24,
+          "rooms_left": 23,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -217,25 +217,6 @@
           "cancel": "non-refundable"
         },
         {
-          "key": "2026-12-19_2026-12-21",
-          "check_in": "2026-12-19",
-          "check_out": "2026-12-21",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 2,
-          "previous_price": 108400,
-          "alert_match": true,
-          "price": 109800,
-          "per_night": 54900,
-          "recent_lowest": 103800,
-          "original": null,
-          "rooms_left": 23,
-          "offer_name": "Cena dnia - oferta elastyczna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "free until 3 days before"
-        },
-        {
           "key": "2027-03-06_2027-03-08",
           "check_in": "2027-03-06",
           "check_out": "2027-03-08",
@@ -291,6 +272,25 @@
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
           "cancel": "non-refundable"
+        },
+        {
+          "key": "2026-12-19_2026-12-21",
+          "check_in": "2026-12-19",
+          "check_out": "2026-12-21",
+          "nights": 2,
+          "sold_out": false,
+          "offer_count": 2,
+          "previous_price": 109800,
+          "alert_match": true,
+          "price": 113800,
+          "per_night": 56900,
+          "recent_lowest": 103800,
+          "original": null,
+          "rooms_left": 23,
+          "offer_name": "Cena dnia - oferta elastyczna",
+          "room_name": "Standard Room",
+          "meal_plan": "breakfast",
+          "cancel": "free until 3 days before"
         },
         {
           "key": "2027-01-09_2027-01-11",
@@ -382,25 +382,6 @@
           "recent_lowest": 118300,
           "original": null,
           "rooms_left": 34,
-          "offer_name": "Oferta bezzwrotna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "non-refundable"
-        },
-        {
-          "key": "2027-04-10_2027-04-12",
-          "check_in": "2027-04-10",
-          "check_out": "2027-04-12",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 3,
-          "previous_price": 116700,
-          "alert_match": true,
-          "price": 118900,
-          "per_night": 59450,
-          "recent_lowest": 116700,
-          "original": null,
-          "rooms_left": 33,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -609,7 +590,7 @@
           "per_night": 70450,
           "recent_lowest": 122000,
           "original": null,
-          "rooms_left": 22,
+          "rooms_left": 21,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -747,10 +728,29 @@
           "room_name": null,
           "meal_plan": null,
           "cancel": null
+        },
+        {
+          "key": "2027-04-10_2027-04-12",
+          "check_in": "2027-04-10",
+          "check_out": "2027-04-12",
+          "nights": 2,
+          "sold_out": true,
+          "offer_count": 0,
+          "previous_price": null,
+          "alert_match": false,
+          "price": null,
+          "per_night": null,
+          "recent_lowest": null,
+          "original": null,
+          "rooms_left": null,
+          "offer_name": null,
+          "room_name": null,
+          "meal_plan": null,
+          "cancel": null
         }
       ]
     }
   ],
   "tracked": [],
-  "history_revision": "b5eaac568bb7a36625e941cd0455a3e20251386f5a620fc89ffeb3afa92e1cf7"
+  "history_revision": "9108de2db581e737d5a384e8581afcbb864f11a606a2ac52716bdd3efab0c1ba"
 }
