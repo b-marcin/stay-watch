@@ -69,21 +69,34 @@ function matchesPlan(search, stays, day) {
     stays.every(stay => count(stay.check_in, stay.check_out) === 1);
 }
 
-function consistentParties(config, latest) {
+function sameTrip(t, row) {
+  return t && row && t.adults === row.adults && sameJson(t.codes, row.codes) &&
+    t.check_in === row.check_in && t.check_out === row.check_out && t.added === row.added;
+}
+
+// Check completeness against the trips at scan time, before filtering for later edits.
+function completeTrips(scannedConfig, scan) {
+  const day = scan.scanned_at.slice(0, 10);
+  const active = effectiveConfig(scannedConfig).tracked.filter(t => t.check_in >= day);
+  return active.length === scan.tracked.length && active.every(t => sameTrip(t, findById(scan.tracked, t.id)));
+}
+
+// The part of a scan that the current config can show, or null. Tracked trips never affect
+// search results, so a scan stays usable when only they changed since its own config.
+export function displayableScan(scannedConfig, config, scan) {
+  const searchesOnly = c => ({...c, tracked: undefined});
+  if (!scan?.scanned_at || !scannedConfig || !sameJson(searchesOnly(scannedConfig), searchesOnly(config))) return null;
   const effective = effectiveConfig(config);
-  const day = latest.scanned_at.slice(0, 10);
-  const active = effective.tracked.filter(t => t.check_in >= day);
-  const agrees = (s, row) => row && s.adults === row.adults && sameJson(s.codes, row.codes);
-  return effective.searches.length === latest.searches.length && effective.searches.every(s => {
-    const row = findById(latest.searches, s.id);
-    return agrees(s, row) && s.from === row.window_start && s.to === row.window_end && s.nights === row.nights &&
+  const day = scan.scanned_at.slice(0, 10);
+  const consistent = effective.searches.length === scan.searches.length && effective.searches.every(s => {
+    const row = findById(scan.searches, s.id);
+    return row && s.adults === row.adults && sameJson(s.codes, row.codes) &&
+      s.from === row.window_start && s.to === row.window_end && s.nights === row.nights &&
       (!hasOwn(row, "top") || row.top === s.top) &&
       (!hasOwn(row, "must_include") || sameJson(row.must_include, s.must_include)) &&
       sameJson(alertFields(s.alert), alertFields(row.alert)) && matchesPlan(s, row.stays, day);
-  }) && active.length === latest.tracked.length && active.every(t => {
-    const row = findById(latest.tracked, t.id);
-    return agrees(t, row) && t.check_in === row.check_in && t.check_out === row.check_out && t.added === row.added;
   });
+  return consistent ? {...scan, tracked: scan.tracked.filter(row => sameTrip(findById(effective.tracked, row.id), row))} : null;
 }
 
 function validPoint(point) {
@@ -123,14 +136,17 @@ export async function assembleSnapshot(files, sample, pending) {
   const unavailable = scan?.last_attempt || null;
   const sameEdit = pending && revision === pending.revision;
   const after = Math.max(files.committed || 0, sameEdit ? pending.committed || 0 : 0);
-  const matches = scan && scan.scanned_at && (sample || (
-    revision === scan.config_revision && scanned >= after &&
-    (!sameEdit || scanned > pending.previous) && consistentParties(config, scan)
-  ));
-  const latest = matches ? scan : null;
+  const sameConfig = !sample && revision === scan?.config_revision;
+  const scannedConfig = sameConfig ? config : readConfig(files.scannedConfig?.value);
+  const fresh = scanned >= after && (!sameEdit || scanned > pending.previous);
+  const waitingForSearch = sameEdit && pending.scope?.startsWith("search|") && !fresh;
+  const latest = sample ? (scan?.scanned_at ? scan : null) :
+    !waitingForSearch && scan?.scanned_at && scannedConfig && completeTrips(scannedConfig, scan)
+      ? displayableScan(scannedConfig, config, scan) : null;
+  const settled = !!latest && (!!sample || (sameConfig && fresh));
   const history = latest ? await verifiedHistory(files.history, latest) : null;
   return {
-    revision, config, latest, unavailable, history: history || {}, historyFailed: !!latest && !history,
+    revision, config, latest, settled, unavailable, history: history || {}, historyFailed: !!latest && !history,
     source: files.source, committed: files.committed, scanned
   };
 }
