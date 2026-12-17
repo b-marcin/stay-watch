@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-16T21:52:59+01:00",
+  "scanned_at": "2026-12-17T02:48:38+01:00",
   "config_revision": "9475a108f887229f7a38e06681161eefbaa871b0",
   "searches": [
     {
@@ -77,7 +77,7 @@
           "per_night": 52100,
           "recent_lowest": 137400,
           "original": null,
-          "rooms_left": 34,
+          "rooms_left": 33,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -191,7 +191,7 @@
           "per_night": 54700,
           "recent_lowest": 148900,
           "original": null,
-          "rooms_left": 34,
+          "rooms_left": 33,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -457,7 +457,7 @@
           "per_night": 60500,
           "recent_lowest": 110200,
           "original": null,
-          "rooms_left": 18,
+          "rooms_left": 17,
           "offer_name": "Cena dnia - oferta elastyczna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
