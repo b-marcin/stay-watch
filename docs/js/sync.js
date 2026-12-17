@@ -2,7 +2,7 @@ import {
   createWriter, readFiles
 } from "./repository.js";
 import {
-  assembleSnapshot
+  assembleSnapshot, displayableScan
 } from "./snapshot.js";
 
 const POLL_MS = 20000;
@@ -42,7 +42,7 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
   }
 
   function accept(snapshot) {
-    const {config, revision, latest, history, historyFailed, unavailable, source, scanned} = snapshot;
+    const {config, revision, latest, settled, history, historyFailed, unavailable, source, scanned} = snapshot;
     const pending = state.pending;
     if (pending?.saved && revision !== pending.revision &&
         (!snapshot.committed || snapshot.committed <= pending.committed)) {
@@ -55,7 +55,7 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
         throw new Error("Pages is behind the last scan.");
       }
     }
-    const waiting = !sampleName && !latest && (config.searches?.length || config.tracked?.length || pending);
+    const waiting = !sampleName && !settled && (config.searches?.length || config.tracked?.length || pending);
     const sameRevision = pending && pending.revision === revision;
     state.pending = waiting ? (sameRevision ? pending :
       beginWait("config", revision, -Infinity, snapshot.committed, false)) : null;
@@ -126,8 +126,10 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
       if (changed) {
         const previous = state.latest ? Date.parse(state.latest.scanned_at) : state.pending?.previous ?? -Infinity;
         state.pending = beginWait(scope, result.revision, previous, result.committed, result.changed);
+        const latest = displayableScan(state.config, result.config, state.latest);
         Object.assign(state, {
-          latest: null, history: {}, historyFailed: false, revision: result.revision,
+          latest, history: latest ? state.history : {}, historyFailed: !!latest && state.historyFailed,
+          revision: result.revision,
           error: false, configError: false, fromApi: !sampleName
         });
       } else {

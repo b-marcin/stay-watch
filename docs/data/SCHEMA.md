@@ -21,7 +21,7 @@ Top-level object:
 | `scanned_at` | string or null | Start time of the last successful scan in Europe/Warsaw. Null when no successful scan exists yet. |
 | `last_attempt` | optional object | A failed attempt adds `{"status":"unavailable","at":"<timestamp>"}` while retaining the last successful data. The next successful scan removes it. |
 | `history_revision` | optional string | SHA-256 of the exact published UTF-8 bytes of `history.json`, including the final newline. The dashboard also checks each available history tail against its stay. |
-| `config_revision` | string or null | Git blob SHA of the exact config bytes used by this scan. The dashboard checks this on initial load, reload and polling. Connected reads also check the last config commit time. Null for a scan constructed without a config file. Older snapshots can omit it. |
+| `config_revision` | string or null | Git blob SHA of the exact config bytes used by this scan. The dashboard checks this on initial load, reload and polling. Connected reads also check the last config commit time. When the revision differs, they fetch that config blob and keep showing the scan's prices while waiting if only `tracked` has changed. Null for a scan constructed without a config file. Older snapshots can omit it. |
 | `searches` | array of objects | One entry per search in `docs/config.json`, in file order. Empty before any search is configured. |
 | `tracked` | array of objects | One entry per tracked trip whose check-in is today or later, in config order. Empty when none qualify. |
 
