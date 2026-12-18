@@ -474,9 +474,9 @@ export function searchFromDraft(d, id, base) {
 
 /* Change since tracked: price now minus first_price. Null when either side is missing. */
 export function trackedChange(trip) {
-  if (!trip || !isNumber(trip.price) || !isNumber(trip.first_price) || trip.first_price <= 0) return null;
+  if (!trip || !isNumber(trip.price) || !isNumber(trip.first_price) || trip.first_price < 0) return null;
   var change = trip.price - trip.first_price;
-  var pct = change / trip.first_price * 100;
+  var pct = trip.first_price === 0 ? null : change * 100 / trip.first_price;
   return { change: change, pct: pct, tone: changeTone(change, pct) };
 }
 
@@ -515,6 +515,14 @@ export function applyDraft(config, id, draft, creating) {
   const base = creating || saved;
   const before = draft.original;
   const current = draftFromSearch(base, config.defaults);
+  // Disabled inputs retain the last typed text. Ignore it if the option
+  // was off both when the editor opened and when it was saved.
+  if (before.topAll && draft.topAll) draft = {...draft, top: before.top};
+  if (!before.alert.under && !draft.alert.under) {
+    draft = {...draft, alert: before.alert};
+  } else if (!before.alert.dropOn && !draft.alert.dropOn) {
+    draft = {...draft, alert: {...draft.alert, dropPct: before.alert.dropPct}};
+  }
   mergeFields(before, draft, current, ["name", "from", "to", "adults", "nights", "mustInclude", "top+topAll"]);
   if (draftChanged(draft, "alert")) {
     const enabled = a => !!a.under.trim();

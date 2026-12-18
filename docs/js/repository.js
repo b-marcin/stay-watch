@@ -61,7 +61,7 @@ export function base64ToUtf8(b64) {
   var bin = atob(String(b64).replace(/\s+/g, ""));
   var bytes = new Uint8Array(bin.length);
   for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder("utf-8").decode(bytes);
+  return new TextDecoder("utf-8", {fatal: true}).decode(bytes);
 }
 export function ghFileUrl(repo) {
   return ghContentsUrl(repo, "config.json");
@@ -77,7 +77,7 @@ export function ghHeaders(token, json) {
   return headers;
 }
 
-export function createWriter({state, sampleName, fetch}) {
+export function createWriter({state, sampleName, fetch, onRejected}) {
   async function ghReadConfig(repo, token) {
     var res;
     try {
@@ -85,6 +85,7 @@ export function createWriter({state, sampleName, fetch}) {
     } catch (e) {
       throw new Error("Couldn't reach GitHub.");
     }
+    if (res.status === 401) onRejected?.();
     if (!res.ok) throw new Error(ghErrorText(res.status));
     var body = await res.json();
     var raw;
@@ -127,13 +128,14 @@ export function createWriter({state, sampleName, fetch}) {
         throw new Error("Couldn't reach GitHub.");
       }
       if (res.ok) {
-        var saved = await res.json();
+        var saved = await res.json().catch(() => null);
         return {
           config: next, changed: true,
-          revision: saved.content?.sha || await configHash(new TextEncoder().encode(encodeConfig(next))),
-          committed: Date.parse(saved.commit?.committer?.date) || Date.now()
+          revision: saved?.content?.sha || await configHash(new TextEncoder().encode(encodeConfig(next))),
+          committed: Date.parse(saved?.commit?.committer?.date) || null
         };
       }
+      if (res.status === 401) onRejected?.();
       if (res.status === 409 && attempt === 0) {
         attempt += 1;
         continue;
@@ -154,6 +156,13 @@ async function fetchFile(fetch, url, headers) {
   return {bytes, value: JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(bytes))};
 }
 
+// Keep a failed read distinct from a first run (404). A valid config in
+// the same read can still tell us that previously shown prices are obsolete.
+function failedScan(error) {
+  if (error.status === 401) throw error;
+  return {error};
+}
+
 async function lastCommit(fetch, connection, query) {
   const url = github + connection.repo + "/commits?per_page=1" + query;
   const result = await fetchFile(fetch, url, ghHeaders(connection.token, false));
@@ -172,13 +181,22 @@ async function fromGitHub(fetch, connection) {
   const ref = encodeURIComponent(head.sha);
   const read = kind => fetchFile(fetch, ghContentsUrl(repo, API_COPY_PATHS[kind]) + "?ref=" + ref, ghRawHeaders(token));
   const [config, latest, history, change] = await Promise.all([
-    read("config"), read("latest"), read("history").catch(() => null),
+    read("config"), read("latest").catch(failedScan), read("history").catch(() => null),
     lastCommit(fetch, connection, "&path=docs/config.json&sha=" + ref)
   ]);
   if (!config) throw new Error(ghErrorText(404));
   const scanned = latest?.value?.config_revision;
-  const scannedConfig = typeof scanned === "string" && scanned !== await configHash(config.bytes)
-    ? await fetchFile(fetch, github + repo + "/git/blobs/" + encodeURIComponent(scanned), ghRawHeaders(token)) : null;
+  let scannedConfig = null;
+  if (typeof scanned === "string" && scanned !== await configHash(config.bytes)) {
+    // The old blob can prove that only tracking changed. Its absence must not
+    // discard a newer config we already read from this commit.
+    try {
+      const blob = await fetchFile(fetch, github + repo + "/git/blobs/" + encodeURIComponent(scanned), ghRawHeaders(token));
+      if (blob && await configHash(blob.bytes) === scanned) scannedConfig = blob;
+    } catch (error) {
+      if (error.status === 401) throw error;
+    }
+  }
   return {config, latest, history, scannedConfig, committed: Date.parse(change.commit.committer.date), source: "api"};
 }
 
@@ -200,7 +218,7 @@ export async function readFiles({fetch, connection, sampleName, location, useApi
   const data = prefix || "data/";
   const [config, latest, history] = await Promise.all([
     fetchFile(fetch, prefix + "config.json"),
-    fetchFile(fetch, data + "latest.json"),
+    fetchFile(fetch, data + "latest.json").catch(failedScan),
     fetchFile(fetch, data + "history.json").catch(() => null)
   ]);
   if (!config) throw new Error("Missing config.json");

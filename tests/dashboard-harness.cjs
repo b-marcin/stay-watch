@@ -51,7 +51,7 @@ class Element {
   }
 }
 
-function page(network, sample = null, host = 'owner.github.io', selectedRepo = '') {
+function page(network, sample = null, host = 'owner.github.io', selectedRepo = '', now = '2026-12-11T12:00:00Z') {
   const elements = new Map();
   function get(id) {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -80,10 +80,12 @@ function page(network, sample = null, host = 'owner.github.io', selectedRepo = '
       querySelectorAll: selector => nodes().filter(n => selector.slice(1, -1) in n.attrs),
     },
     location: { hostname: host, pathname: '/watch/',
-                  search: '?now=2026-12-11T12:00:00Z' + (sample ? '&sample=' + sample : '') },
-    localStorage: { getItem: key => local[key], setItem: (k,v) => { local[k] = v; } }, addEventListener() {}, setInterval() {},
+                  search: '?now=' + now + (sample ? '&sample=' + sample : '') },
+    localStorage: { getItem: key => local[key], setItem: (k,v) => { local[k] = v; }, removeItem: k => { delete local[k]; } },
+    addEventListener() {}, setInterval(fn) { events.minute = fn; },
     fetch: network,
   };
+  get('pop').hidden = true; // Matches the initial settings dialog in index.html.
   const app = mount(ctx);
   function field(key) {
     const found = fields(key)[0];
@@ -96,7 +98,7 @@ function page(network, sample = null, host = 'owner.github.io', selectedRepo = '
     input.value = value;
     input.dispatch('input');
   }
-  return {...app, get, field, fields, nodes, timers, observers, submit, type, events};
+  return {...app, get, field, fields, nodes, timers, observers, submit, type, events, local};
 }
 
 const key = '2027-01-08_2027-01-10';

@@ -215,6 +215,24 @@ def test_uncertain_smtp_does_not_repeat_or_claim_acceptance(tmp_path, mail, monk
     assert len(mail) == 1
 
 
+def test_muting_an_alert_cannot_clear_a_missing_delivery_receipt(tmp_path, mail):
+    from stay_watch.notify import MailUncertain
+
+    active = WatchConfig((replace(SEARCH, alert=make_alert(again_cheaper_by=5_000)),), ())
+    muted = WatchConfig((replace(SEARCH, alert=None),), ())
+    with patch("stay_watch.service.deliver", side_effect=MailUncertain("lost")):
+        with pytest.raises(RecordedFailure):
+            scan(tmp_path, 90_000, active)
+    scan(tmp_path, 90_000, muted)
+    scan(tmp_path, 90_000, active)
+    scan(tmp_path, 89_000, active)
+    assert not mail
+    assert saved(tmp_path).load_state()["unconfirmed_alerts"]["s"][FOUND.key] == 90_000
+    scan(tmp_path, 85_000, active)
+    assert len(mail) == 1
+    assert "unconfirmed_alerts" not in saved(tmp_path).load_state()
+
+
 def test_an_uncertain_drop_cannot_supply_the_baseline_for_another_email(tmp_path, mail):
     from stay_watch.notify import MailError, MailUncertain
 
@@ -283,3 +301,72 @@ def test_a_delivery_retry_is_separate_from_a_fresh_drop_match(tmp_path, mail):
     row = saved(tmp_path).load_latest()["searches"][0]["stays"][0]
     assert row["alert_match"] is False
     assert len(mail) == 1
+
+
+@pytest.mark.parametrize("damage", ["missing", "different price", "out of order"])
+def test_untrusted_history_cannot_trigger_an_alert_or_be_republished(tmp_path, mail, damage):
+    scan(tmp_path, 90_000)
+    store = saved(tmp_path)
+    path = store.data / "history.json"
+    if damage == "missing":
+        path.unlink()
+    else:
+        history = store.load_history()
+        rows = history[history_group(2, ())][FOUND.key]
+        if damage == "different price":
+            rows[0][1] = 150_000
+            store.save_history(history)
+        else:
+            # A legacy snapshot has no digest. The earlier, higher quote is last in the file.
+            rows.append(["2026-11-09T08:30:00Z", 150_000, None, None])
+            latest = store.load_latest()
+            latest.pop("history_revision")
+            store.save_latest(latest)
+            store.save_history(history)
+    before = {p.name: p.read_bytes() for p in store.data.glob("*.json")}
+    with pytest.raises(StoreError, match="history.json"):
+        scan(tmp_path, 90_000, now=NOW + timedelta(hours=3))
+    assert not mail
+    assert {p.name: p.read_bytes() for p in store.data.glob("*.json")} == before
+
+
+def test_an_earlier_scan_cannot_append_a_price_before_its_comparison(tmp_path, mail):
+    scan(tmp_path, 100_000)
+    store = saved(tmp_path)
+    original = store.load_history()
+    with pytest.raises(StoreError, match="history.json"):
+        scan(tmp_path, 80_000, now=NOW - timedelta(hours=1))
+    assert store.load_history() == original
+    assert not mail
+
+
+def test_history_order_uses_instants_across_the_autumn_clock_change(tmp_path, mail):
+    store = saved(tmp_path)
+    store.save_history({history_group(2, ()): {FOUND.key: [
+        ["2026-10-25T02:45:00+02:00", 150_000, None, None],
+        ["2026-10-25T02:15:00+01:00", 90_000, None, None],
+    ]}})
+    scan(tmp_path, 90_000)
+    assert not mail
+
+
+def test_a_rejected_price_email_cannot_hold_up_a_recovery_notice(tmp_path, mail):
+    from stay_watch.notify import MailError
+
+    store = saved(tmp_path)
+    store.save_state({"consecutive_failures": 3})
+    config = WatchConfig((replace(SEARCH, alert=make_alert()),), ())
+
+    def reject_price(secrets, message):
+        if message["Subject"] != "Stay Watch recovered":
+            raise MailError("price message rejected")
+        mail.append(message)
+
+    with patch("stay_watch.service.deliver", side_effect=reject_price):
+        with pytest.raises(MailError):
+            scan(tmp_path, 90_000, config)
+    assert [str(message["Subject"]) for message in mail] == ["Stay Watch recovered"]
+    assert store.load_state()["alerts_sent"] == {}
+    scan(tmp_path, 90_000, config)
+    assert len(mail) == 2
+    assert store.load_state()["alerts_sent"]["s"][FOUND.key] == 90_000

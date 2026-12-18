@@ -130,8 +130,8 @@ export async function assembleSnapshot(files, sample, pending) {
   const config = readConfig(files.config.value);
   if (!config) throw new Error("Unusable config.json");
   const revision = sample ? null : await configHash(files.config.bytes);
-  const scan = files.latest?.value;
-  if (files.latest && !validSnapshot(scan)) throw new Error("Unusable latest.json");
+  const scanFailed = !!files.latest && !validSnapshot(files.latest.value);
+  const scan = scanFailed ? null : files.latest?.value;
   const scanned = Date.parse(scan?.scanned_at);
   const unavailable = scan?.last_attempt || null;
   const sameEdit = pending && revision === pending.revision;
@@ -147,6 +147,6 @@ export async function assembleSnapshot(files, sample, pending) {
   const history = latest ? await verifiedHistory(files.history, latest) : null;
   return {
     revision, config, latest, settled, unavailable, history: history || {}, historyFailed: !!latest && !history,
-    source: files.source, committed: files.committed, scanned
+    source: files.source, committed: files.committed, scanned, scanFailed
   };
 }

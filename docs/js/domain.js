@@ -188,7 +188,7 @@ export function stayFlags(stay, under) {
     out.push({ kind: "low", label: "30-day low", tip: "Below the hotel's lowest price of the last 30 days, " + formatPln(stay.recent_lowest) });
   }
   if (isDropped(stay)) {
-    var pct = (stay.previous_price - stay.price) / stay.previous_price * 100;
+    var pct = (stay.previous_price - stay.price) * 100 / stay.previous_price;
     out.push({ kind: "drop", label: formatDrop(pct), tip: "Was " + formatPln(stay.previous_price) + " at the previous recorded price" });
   }
   if (hasFewRooms(stay)) {
@@ -241,9 +241,10 @@ export function summarize(search) {
     perNight: perNight,
     threshold: threshold,
     underCount: priced.filter(function (s) { return isUnder(s, under); }).length,
-    vsAlertPct: cheapest && threshold !== null ? (cheapest.price - threshold) / threshold * 100 : null,
+    vsAlertPct: cheapest && threshold > 0 ? (cheapest.price - threshold) * 100 / threshold : null,
     lowest: cheapest && isNumber(cheapest.recent_lowest) ? cheapest.recent_lowest : null,
-    vsLowPct: cheapest && isNumber(cheapest.recent_lowest) ? (cheapest.price - cheapest.recent_lowest) / cheapest.recent_lowest * 100 : null
+    vsLowPct: cheapest && isNumber(cheapest.recent_lowest) && cheapest.recent_lowest > 0
+      ? (cheapest.price - cheapest.recent_lowest) * 100 / cheapest.recent_lowest : null
   };
 }
 
@@ -256,6 +257,7 @@ export function heatReference(summary) {
 export function heatTier(stay, ref, under) {
   if (!isPriced(stay)) return "sold";
   if (isNumber(under) && stay.price < under * 100) return "under";
+  if (ref === 0 && stay.price === 0) return "near";
   if (!isNumber(ref) || ref <= 0) return "far";
   var ratio = stay.price / ref;
   if (ratio <= HEAT_NEAR) return "near";
@@ -368,8 +370,10 @@ export function chartGeometry(series, opts) {
   var yMax = axis.yMax;
   var t0 = pts[0].t;
   var t1 = series.end;
-  if (t1 <= t0) t1 = t0 + 3600000;
-  function xOf(t) { return plot.left + (t - t0) / (t1 - t0) * (plot.right - plot.left); }
+  function xOf(t) {
+    if (t1 === t0) return (plot.left + plot.right) / 2;
+    return plot.left + (t - t0) / (t1 - t0) * (plot.right - plot.left);
+  }
   function yOf(v) { return plot.bottom - (v - yMin) / (yMax - yMin) * (plot.bottom - plot.top); }
 
   var steps = [];
@@ -387,14 +391,14 @@ export function chartGeometry(series, opts) {
   }
 
   var xTicks = [];
-  var n = W < 420 ? 3 : 4;
+  var n = t1 === t0 ? 1 : W < 420 ? 3 : 4;
   // Interpolated ticks have no recorded UTC offset of their own.
   var warsawDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", day: "numeric", month: "short" });
   for (var k = 0; k < n; k++) {
-    var t = t0 + (t1 - t0) * k / (n - 1);
+    var t = n === 1 ? t0 : t0 + (t1 - t0) * k / (n - 1);
     var label = k === 0 ? formatDayMonth(t, pts[0].offset ?? series.offset)
       : k === n - 1 ? formatDayMonth(t, series.offset) : warsawDay.format(t).replace(" ", NBSP);
-    xTicks.push({ x: xOf(t), label: label, anchor: k === 0 ? "start" : k === n - 1 ? "end" : "middle" });
+    xTicks.push({ x: xOf(t), label: label, anchor: n === 1 ? "middle" : k === 0 ? "start" : k === n - 1 ? "end" : "middle" });
   }
 
   /* Reference lines and their labels. Low values sit their label under the line, the rest above it; a label that

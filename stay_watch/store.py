@@ -164,15 +164,17 @@ def _alert_context(alert: PriceAlert | None) -> list | None:
     return [alert.under, alert.again_cheaper_by, alert.recent_low, alert.discounted, alert.drop_pct]
 
 
-def prune_alerts_sent(sent: dict, today: date, searches: Sequence[Search] | None) -> dict:
-    """Drop past stays, searches that are gone, and searches that no longer email."""
+def prune_alerts_sent(
+    sent: dict, today: date, searches: Sequence[Search] | None, *, keep_muted: bool = False,
+) -> dict:
+    """A muted search may still need a guard against replaying an uncertain submission."""
     sent = flatten_alerts_sent(sent)
     known: dict[str, Search] | None = None
     if searches is not None:
         known = {search.id: search for search in searches}
     kept: dict = {}
     for search_id, stays in sent.items():
-        if known is not None and (search_id not in known or known[search_id].alert is None):
+        if known is not None and (search_id not in known or (not keep_muted and known[search_id].alert is None)):
             continue
         if not isinstance(stays, dict):
             continue
@@ -221,7 +223,12 @@ def advance_history(history: dict, groups: dict[str, dict], now: datetime) -> di
     updated = history.copy()
     timestamp = now.isoformat(timespec="seconds")
     for group in dict.fromkeys([*history, *groups]):
-        _update_group(updated, group, groups.get(group, {}).values(), timestamp, now.date())
+        observations = groups.get(group, {}).values()
+        for key, _, price, *_ in observations:
+            rows = history.get(group, {}).get(key)
+            if rows and rows[-1][1] != price and datetime.fromisoformat(rows[-1][0]) > now:
+                raise StoreError("history.json: new price predates the last observation")
+        _update_group(updated, group, observations, timestamp, now.date())
     return updated
 
 
@@ -458,8 +465,8 @@ class Store:
                 raise StoreError("latest.json: invalid stays")
         return latest
 
-    def load_history(self) -> dict:
-        history = self._read("history.json", missing={})
+    def load_history(self, *, expected_revision: str | None = None) -> dict:
+        history = self._read("history.json", missing={}, expected_revision=expected_revision)
         if not isinstance(history, dict):
             raise StoreError("history.json must be an object")
         for group in history.values():
@@ -468,6 +475,9 @@ class Store:
             for rows in group.values():
                 if not isinstance(rows, list) or not all(_valid_point(row) for row in rows):
                     raise StoreError("history.json: invalid price series")
+                times = [datetime.fromisoformat(row[0]) for row in rows]
+                if any(a > b for a, b in zip(times, times[1:])):
+                    raise StoreError("history.json: price series out of order")
         return history
 
     def load_state(self) -> dict:
@@ -522,7 +532,9 @@ class Store:
         if today is not None:
             payload = payload.copy()
             if "unconfirmed_alerts" in payload:
-                payload["unconfirmed_alerts"] = prune_alerts_sent(payload["unconfirmed_alerts"], today, searches)
+                payload["unconfirmed_alerts"] = prune_alerts_sent(
+                    payload["unconfirmed_alerts"], today, searches, keep_muted=True,
+                )
             if isinstance(payload.get("alerts_sent"), dict):
                 payload["alerts_sent"] = prune_alerts_sent(payload["alerts_sent"], today, searches)
             if isinstance(payload.get("alert_baselines"), dict):
@@ -532,11 +544,16 @@ class Store:
                 payload["tracked"] = prune_tracked_state(raw if isinstance(raw, dict) else {}, today, tracked)
         self._write("state.json", payload)
 
-    def _read(self, name: str, *, missing: dict | None = None) -> dict | None:
+    def _read(self, name: str, *, missing: dict | None = None, expected_revision: str | None = None) -> dict | None:
         path = self.data / name
         try:
-            return json.loads(path.read_text(encoding="utf-8"))
+            raw = path.read_bytes()
+            if expected_revision is not None and hashlib.sha256(raw).hexdigest() != expected_revision:
+                raise StoreError(f"{name} does not match latest.json")
+            return json.loads(raw.decode("utf-8"))
         except FileNotFoundError:
+            if expected_revision is not None:
+                raise StoreError(f"{name} referenced by latest.json is missing") from None
             return missing
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise StoreError(f"docs/data/{name} is not valid JSON") from exc

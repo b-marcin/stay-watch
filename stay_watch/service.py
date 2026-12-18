@@ -88,7 +88,7 @@ def execute_scan(
     secrets.require_public_terms()
     today = now.date()
     previous = store.load_latest()
-    history = store.load_history()
+    history = store.load_history(expected_revision=(previous or {}).get("history_revision"))
     state = store.load_state()
     if state.get("unconfirmed_alerts") or state.get("unconfirmed_notice"):
         print("previous email acceptance uncertain, automatic replay suppressed")
@@ -109,7 +109,7 @@ def execute_scan(
 
     for key in ("alerts_sent", "unconfirmed_alerts"):
         if key in state:
-            state[key] = prune_alerts_sent(state[key], today, config.searches)
+            state[key] = prune_alerts_sent(state[key], today, config.searches, keep_muted=key == "unconfirmed_alerts")
     hits, held = _alerts(scan, state, history)
     state["alert_baselines"] = held
     state["seen_prices"] = seen or scan.saw_price
@@ -156,6 +156,7 @@ def _deliver_success(
     state: dict,
     today: date,
 ) -> None:
+    rejection = None
     if hits:
         shown = {s.id: replace(s, name=display_name(s, today)) for s in config.searches}
         prices = {}
@@ -163,9 +164,16 @@ def _deliver_success(
             result = hit.stay_result
             prices.setdefault(hit.search_id, {})[result.stay.key] = result.best.price
         message = build_alert_message(secrets, hits, shown, scan.catalog)
-        mail.dispatch(state, message, kind="alert", prices=prices)
+        try:
+            mail.dispatch(state, message, kind="alert", prices=prices)
+        except MailError as exc:
+            # A definite rejection restores the retry state. An uncertain
+            # submission raises RecordedFailure and must keep its saved guard.
+            rejection = exc
     if state.get("recovery_notice_pending"):
         mail.dispatch(state, build_recovered_message(secrets), kind="recovery")
+    if rejection:
+        raise rejection
 
 
 def execute_search(

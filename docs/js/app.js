@@ -33,6 +33,7 @@ export function mount(window) {
   var sampleName = params.get("sample");
   if (sampleName !== null && !/^[a-z0-9-]{1,40}$/.test(sampleName)) sampleName = null;
   var nowParam = params.get("now");
+  var renderedDay;
 
   var state = {
     loading: true,
@@ -51,6 +52,7 @@ export function mount(window) {
     creating: null,
     unavailable: null,
     revision: null,
+    committed: null,
     open: {},
     showAll: Object.create(null),
     openTrip: {},
@@ -112,6 +114,7 @@ export function mount(window) {
 
   /* Storage: every access wrapped; a blocked store reads as empty. */
   function storeGet(key) {
+    if (sampleName) return "";
     try {
       return window.localStorage.getItem(key) || "";
     } catch (e) {
@@ -120,6 +123,7 @@ export function mount(window) {
   }
 
   function storeSet(key, value) {
+    if (sampleName) return;
     try {
       if (value) window.localStorage.setItem(key, value);
       else window.localStorage.removeItem(key);
@@ -147,7 +151,9 @@ export function mount(window) {
     state.fromApi = false;
     state.config = emptyConfig();
     state.revision = null;
+    state.committed = null;
     state.history = {};
+    state.historyFailed = false;
     state.unavailable = null;
     state.pending = null;
     state.editing = null;
@@ -279,7 +285,7 @@ export function mount(window) {
   function refreshGhFields() {
     var on = isConnected();
     tokenOn.hidden = !on;
-    tokenOff.hidden = on;
+    tokenOff.hidden = on && !state.tokenInvalid;
     tokenMask.textContent = maskToken(state.token) + (state.tokenInvalid ? " · rejected by GitHub" : "");
     ghSave.textContent = on ? "Save" : "Connect";
   }
@@ -300,7 +306,7 @@ export function mount(window) {
     refreshGhFields();
     if (state.tokenInvalid) setGhStatus(TOKEN_REJECTED, true);
     else setGhStatus("", false);
-    if (hint && !isConnected()) tokenInput.focus();
+    if (hint && (!isConnected() || state.tokenInvalid)) tokenInput.focus();
     else slugInput.focus();
   }
 
@@ -363,7 +369,8 @@ export function mount(window) {
     }
     repoInput.removeAttribute("aria-invalid");
     var changed = !isConnected() || repo !== state.repo;
-    if (!isConnected()) {
+    const replacing = state.tokenInvalid;
+    if (!isConnected() || replacing) {
       var typed = tokenInput.value.trim();
       if (!isFineGrainedToken(typed)) {
         tokenInput.setAttribute("aria-invalid", "true");
@@ -381,6 +388,11 @@ export function mount(window) {
     refreshGhFields();
     setGhStatus("Saved.", false);
     if (changed) return reloadConnection();
+    if (replacing) {
+      state.connection = {};
+      if (state.editing) renderApp();
+      else return load();
+    }
   });
 
   $("ghForm").addEventListener("submit", function (event) {
@@ -394,7 +406,7 @@ export function mount(window) {
       setGhStatus("Use owner/repo.", true);
       return;
     }
-    var token = isConnected() ? state.token : tokenInput.value.trim();
+    var token = tokenOff.hidden ? state.token : tokenInput.value.trim() || state.token;
     if (!isFineGrainedToken(token)) {
       setGhStatus("Add a fine-grained token first.", true);
       return;
@@ -409,9 +421,17 @@ export function mount(window) {
       var res = await fetch(ghFileUrl(repo), { headers: ghHeaders(token, false), cache: "no-store" });
       if (held !== state.connection) return;
       if (res.ok) {
-        if (isConnected() && token === state.token) state.tokenInvalid = false;
+        const restored = token === state.token && state.tokenInvalid;
+        if (restored) state.tokenInvalid = false;
         refreshGhFields();
         setGhStatus("Connected. config.json is readable.", false);
+        if (restored) {
+          renderApp();
+          return refresh();
+        }
+      } else if (res.status === 401 && token === state.token) {
+        markTokenInvalid();
+        renderApp();
       } else {
         setGhStatus(ghErrorText(res.status), true);
       }
@@ -494,6 +514,7 @@ export function mount(window) {
   function searchPanel(row) {
     var cfg = row.cfg;
     var live = row.live;
+    if (live && !sampleName) live = {...live, stays: live.stays.filter(stay => stay.check_in >= renderedDay)};
     var naming = searchName(cfg, live, scanDay());
     var name = naming.name;
     var editing = state.editing === cfg.id;
@@ -633,6 +654,7 @@ export function mount(window) {
   }
 
   function renderApp() {
+    renderedDay = todayIso(nowMs());
     disconnectObservers();
     ghSave.disabled = state.busy;
     ghDisconnect.disabled = state.busy;
@@ -647,7 +669,7 @@ export function mount(window) {
     if (state.loading) {
       app.appendChild(skeleton());
     } else {
-      app.appendChild(trackedSection());
+      app.appendChild(trackedSection(sampleName ? null : renderedDay));
       const visible = state.creating ? insertSearch(state.config, state.creating) : state.config;
       var rows = effectiveConfig(visible).searches.map(function (cfg) {
         return { cfg: cfg, live: state.latest ? findById(state.latest.searches, cfg.id) : null };
@@ -725,11 +747,13 @@ export function mount(window) {
     return isValidRepo(v) ? v : repoFromLocation(window.location.hostname, window.location.pathname);
   })();
   window.setInterval(function () {
-    updatePill();
+    if (!sampleName && renderedDay !== todayIso(nowMs())) renderApp();
+    else updatePill();
     const stale = state.latest && freshness(state.latest.scanned_at, nowMs()).stale;
     if (!document.hidden && !state.pending && (stale || state.unavailable)) refresh();
   }, 60000);
   document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && !sampleName && renderedDay !== todayIso(nowMs())) renderApp();
     if (!document.hidden) return refresh();
   });
   return { state, ready: load(), load, refresh };

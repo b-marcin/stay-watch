@@ -401,14 +401,13 @@ export function createResults({
     });
   }
 
-  function tripCard(row) {
+  function tripCard(row, today) {
     var cfg = row.cfg;
-    var live = row.live;
-    var today = todayIso(nowMs());
+    var passed = today && cfg.check_in < today;
+    var live = passed ? null : row.live;
     var title = formatStay(cfg.check_in, cfg.check_out);
     var open = !!live && !!state.openTrip[cfg.id];
     var sold = !!live && live.sold_out === true;
-    var passed = typeof cfg.check_in === "string" && cfg.check_in < today;
     var card = el("article", { class: "trip" + (sold ? " sold" : ""), "data-trip": cfg.id });
 
     var head;
@@ -435,7 +434,7 @@ export function createResults({
       if (!sold) card.appendChild(el("div", { class: "trip-sub", text: formatPln(live.per_night) + " a night" }));
       var delta = trackedChange(live);
       card.appendChild(el("dl", { class: "facts" }, [
-        fact("Since tracked", delta ? formatSignedPln(delta.change) : DASH, delta ? formatSignedPct(delta.pct) : "",
+        fact("Since tracked", delta ? formatSignedPln(delta.change) : DASH, isNumber(delta?.pct) ? formatSignedPct(delta.pct) : "",
           delta ? delta.tone : "none", "Price now minus the price at the first scan after tracking"),
         fact("Lowest seen", formatPln(live.lowest_seen), "", "none", "Lowest price recorded for this stay since it was tracked")
       ]));
@@ -475,7 +474,7 @@ export function createResults({
     return card;
   }
 
-  function trackedSection() {
+  function trackedSection(today) {
     var section = el("section", { class: "tracked", "aria-labelledby": "trackedHead" });
     var head = el("div", { class: "sec-head" }, [el("h2", { id: "trackedHead", text: "Tracked trips" })]);
     if (!isConnected()) {
@@ -493,7 +492,7 @@ export function createResults({
       return section;
     }
     var grid = el("div", { class: "trips" });
-    rows.forEach(function (row) { grid.appendChild(tripCard(row)); });
+    rows.forEach(function (row) { grid.appendChild(tripCard(row, today)); });
     section.appendChild(grid);
     return section;
   }

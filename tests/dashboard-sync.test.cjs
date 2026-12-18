@@ -363,12 +363,123 @@ test('a missing PUT receipt falls back to the exact encoded configuration identi
   assert.notEqual(app.state.pending.revision, app.repo.snapshot.config_revision);
 });
 
+test('a successful PUT without a response body can settle using the GitHub commit time', async t => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-11T12:15:00Z'));
+  const app = await connected(original, repo => {
+    repo.config = repo.writes.at(-1);
+    repo.committed = '2026-12-11T12:00:00Z';
+    return response('');
+  });
+  app.field('edit|s').dispatch();
+  app.type('ed|name', 'Updated');
+  await app.submit();
+  assert.equal(app.state.pending?.revision, revision(app.repo.config));
+  assert.equal(app.fields('ed|name').length, 0);
+  app.repo.snapshot.config_revision = revision(app.repo.config);
+  app.repo.snapshot.scanned_at = '2026-12-11T12:01:00Z';
+  await app.refresh();
+  assert.ok(booked(app));
+  assert.equal(app.state.pending, null);
+  assert.equal(app.repo.writes.length, 1);
+});
+
+test('a token rejected while saving disables further writes and preserves the draft', async () => {
+  const app = await connected(original, () => response({}, 401));
+  app.field('edit|s').dispatch();
+  app.type('ed|name', 'Keep this draft');
+  await app.submit();
+  assert.equal(app.state.tokenInvalid, true);
+  assert.equal(app.field('ed|name').value, 'Keep this draft');
+  await app.submit();
+  assert.equal(app.repo.writes.length, 1);
+});
+
+test('replacing a rejected token for the same repository retains the unsaved draft', async () => {
+  const app = await connected(original, repo => repo.writes.length === 1 ? response({}, 401) : undefined);
+  app.field('edit|s').dispatch();
+  app.type('ed|name', 'Keep this draft');
+  await app.submit();
+  app.get('gear').dispatch();
+  assert.equal(app.get('tokenOff').hidden, false);
+  const replacement = 'github_pat_' + 'Y'.repeat(28);
+  app.get('token').value = replacement;
+  await app.get('ghSave').dispatch();
+  assert.equal(app.state.token, replacement);
+  assert.equal(app.state.tokenInvalid, false);
+  assert.equal(app.field('ed|name').value, 'Keep this draft');
+  app.repo.config.searches[0].top = 5;
+  await app.submit();
+  assert.equal(app.repo.config.searches[0].name, 'Keep this draft');
+  assert.equal(app.repo.config.searches[0].top, 5);
+});
+
 test('visibility refreshes a stale scan and shows a failed attempt separately', async () => {
   const app = await connected();
   app.repo.snapshot.last_attempt = {at: '2026-12-11T11:00:00Z', status: 'unavailable'};
   await app.events.visibilitychange();
   assert.match(app.get('notes').textContent, /Latest scan unavailable.*last successful/);
   assert.equal(app.state.latest.scanned_at, '2026-12-11T10:00:00Z');
+});
+
+test('Warsaw midnight retires past check-ins even before the next scan', async t => {
+  const repo = fixture();
+  const tracked = {...trip, id: key + '_a2', check_in: original.from, check_out: original.to};
+  repo.config.tracked.push(tracked);
+  repo.snapshot.tracked.push(tripRow(tracked, 90000));
+  repo.config.searches[0].to = repo.snapshot.searches[0].window_end = '2027-01-11';
+  const stays = repo.snapshot.searches[0].stays;
+  stays.push({...stays[0], key: '2027-01-09_2027-01-11', check_in: '2027-01-09', check_out: '2027-01-11',
+              price: 99000, per_night: 49500});
+  repo.snapshot.config_revision = revision(repo.config);
+  repo.snapshot.scanned_at = '2027-01-08T22:00:00+01:00';
+  let now = Date.parse('2027-01-08T22:59:30Z');
+  t.mock.method(Date, 'now', () => now);
+  const app = page(repo.network, null, 'owner.github.io', '', '');
+  await app.ready;
+  const links = () => app.nodes().filter(n => n.textContent === 'Book' && n.tag === 'a');
+  assert.equal(links().length, 3);
+  now += 60_000;
+  app.events.minute();
+  assert.equal(links().length, 1);
+  assert.match(links()[0].attrs.href, /check-in=2027-01-09/);
+  assert.equal(app.fields('track|s|' + key).length, 0);
+  assert.match(card(app, tracked), /Check-in passed/);
+  assert.match(app.get('app').textContent, /Cheapest.*990/);
+  assert.equal(app.state.latest.searches[0].stays.length, 2, 'the verified snapshot remains intact');
+  await app.events.visibilitychange();
+  assert.equal(links().length, 1);
+});
+
+test('sample settings leave the real connection and booking slug alone', async () => {
+  const app = page(async file => response(fs.readFileSync(path.join(docs, file), 'utf8')), 'live');
+  await app.ready;
+  const originalSettings = {...app.local};
+  assert.equal(app.state.token, '');
+  assert.equal(app.state.slug, '');
+  app.get('slug').value = 'demo';
+  app.get('slugSave').dispatch();
+  assert.equal(app.state.slug, 'demo');
+  app.get('repo').value = 'example/demo';
+  app.get('token').value = 'github_pat_' + 'Y'.repeat(28);
+  await app.get('ghSave').dispatch();
+  app.get('ghDisconnect').dispatch();
+  assert.deepEqual(app.local, originalSettings);
+});
+
+test('testing the connected token updates editing controls after rejection and recovery', async () => {
+  const repo = fixture();
+  let rejected = false;
+  const app = page((url, opts) => rejected ? response({}, 401) : repo.network(url, opts));
+  await app.ready;
+  app.get('repo').value = app.state.repo;
+  rejected = true;
+  await app.get('ghTest').dispatch();
+  assert.equal(app.state.tokenInvalid, true);
+  assert.equal(app.fields('edit|s').length, 0);
+  rejected = false;
+  await app.get('ghTest').dispatch();
+  assert.equal(app.state.tokenInvalid, false);
+  assert.equal(app.fields('edit|s').length, 1);
 });
 
 test('an older copy of the same scan cannot dismiss a known outage', async () => {
@@ -427,6 +538,88 @@ test('an older API result cannot roll back a newer observation of the same setti
   app.repo.snapshot.scanned_at = '2026-12-11T09:30:00Z';
   await app.refresh();
   assert.equal(app.state.latest.scanned_at, '2026-12-11T10:00:00Z');
+});
+
+test('a late API read cannot undo a remote edit while its first scan is pending', async () => {
+  const app = await connected();
+  app.repo.config.searches[0].adults = 3;
+  app.repo.committed = '2026-12-11T11:00:00Z';
+  await app.refresh();
+  assert.equal(booked(app), undefined);
+  app.repo.config.searches[0].adults = 2;
+  app.repo.committed = '2026-12-11T09:00:00Z';
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 3);
+  assert.equal(booked(app), undefined);
+  assert.ok(app.state.pending);
+  app.repo.config.searches[0].adults = 3;
+  app.repo.committed = '2026-12-11T11:00:00Z';
+  app.repo.snapshot.searches[0].adults = 3;
+  app.repo.snapshot.scanned_at = '2026-12-11T12:05:00Z';
+  app.repo.snapshot.config_revision = revision(app.repo.config);
+  await app.refresh();
+  assert.match(booked(app).attrs.href, /r1_adults=3/);
+});
+
+test('an unavailable old config blob cannot keep links for a superseded party', async () => {
+  const app = await connected();
+  app.repo.config.searches[0].adults = 3;
+  app.repo.committed = '2026-12-11T11:00:00Z';
+  app.repo.blobError = 503;
+  await app.refresh();
+  assert.equal(booked(app), undefined);
+  assert.equal(app.state.config.searches[0].adults, 3);
+  assert.ok(app.state.pending);
+  assert.equal(app.timers.size, 1);
+});
+
+test('a blob with the wrong identity cannot pass off a filter change as a star', async () => {
+  const repo = fixture();
+  repo.config.searches[0].rooms = ['Suite'];
+  repo.blobs.set(repo.snapshot.config_revision, require('../docs/js/config.js').encodeConfig(repo.config));
+  const app = page(repo.network);
+  await app.ready;
+  assert.equal(booked(app), undefined);
+  assert.ok(app.state.pending);
+});
+
+test('a missing API snapshot cannot erase a confirmed scan of the same config', async () => {
+  const repo = fixture();
+  let missing = false;
+  const app = page((url, opts) => missing && url.includes('data/latest.json')
+    ? response({}, 404) : repo.network(url, opts));
+  await app.ready;
+  assert.ok(booked(app));
+  missing = true;
+  await app.refresh();
+  assert.ok(booked(app));
+  assert.equal(app.state.error, true);
+});
+
+test('a broken scan cannot hide an independently verified settings change', async () => {
+  for (const broken of [response({}, 503), response('{'), response({searches: [null]})]) {
+    const repo = fixture();
+    let fail = false;
+    const app = page((url, opts) => fail && url.includes('data/latest.json')
+      ? broken.clone() : repo.network(url, opts));
+    await app.ready;
+    assert.ok(booked(app));
+    repo.config.searches[0].adults = 3;
+    repo.committed = '2026-12-11T11:00:00Z';
+    fail = true;
+    await app.refresh();
+    assert.equal(app.state.config.searches[0].adults, 3);
+    assert.ok(!booked(app));
+    assert.ok(app.state.error);
+    assert.equal(app.timers.size, 1);
+    fail = false;
+    repo.snapshot.searches[0].adults = 3;
+    repo.snapshot.scanned_at = '2026-12-11T12:05:00Z';
+    repo.snapshot.config_revision = revision(repo.config);
+    await app.refresh();
+    assert.match(booked(app).attrs.href, /r1_adults=3/);
+    assert.equal(app.state.error, false);
+  }
 });
 
 test('repeated fallback reads cannot roll back an API configuration', async () => {

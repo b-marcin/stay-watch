@@ -70,6 +70,37 @@ test('intermediate date ticks use the Warsaw offset in effect on that day', () =
   assert.deepEqual(chart.xTicks.map(t => t.label.split(NBSP)[0]), ['21', '23', '25', '26']);
 });
 
+test('a first observation late at night does not project the price into tomorrow', () => {
+  const at = '2026-12-17T23:45:00+01:00';
+  const series = domain.historySeries([[at, 90000]], at);
+  const chart = domain.chartGeometry(series, {width: 360, height: 184});
+  assert.equal(chart.t1, Date.parse(at));
+  assert.deepEqual(chart.xTicks.map(t => t.label), ['17' + NBSP + 'Dec']);
+  assert.ok(Number.isFinite(chart.dots[0].x));
+  assert.equal(chart.steps[0].x1, chart.steps[0].x2);
+});
+
+test('exact half-percent changes round away from zero in flags, cards and summaries', () => {
+  const stay = {price: 85500, nights: 2, previous_price: 100000, recent_lowest: 100000};
+  const summary = domain.summarize({stays: [stay], alert: {under: 1000}});
+  assert.equal(domain.stayFlags(stay)[0].label, '30-day low');
+  assert.equal(domain.stayFlags(stay)[1].label, '▼ 15%');
+  assert.equal(domain.formatSignedPct(summary.vsAlertPct), '−15%');
+  assert.equal(domain.formatSignedPct(summary.vsLowPct), '−15%');
+  const change = config.trackedChange({price: 114500, first_price: 100000});
+  assert.equal(domain.formatSignedPct(change.pct), '+15%');
+});
+
+test('a zero price is a valid amount but cannot be a percentage denominator', () => {
+  const change = config.trackedChange({price: 12345, first_price: 0});
+  assert.equal(change?.change, 12345);
+  assert.equal(change.pct, null);
+  const stay = {price: 0, nights: 2, recent_lowest: 0};
+  const summary = domain.summarize({stays: [stay]});
+  assert.equal(summary.vsLowPct, null);
+  assert.equal(domain.heatTier(stay, domain.heatReference(summary), null), 'near');
+});
+
 test('the root index document belongs to the owner’s Pages repository', () => {
   const page = dashboard();
   assert.equal(page.repoFromLocation('owner.github.io', '/index.html'), 'owner/owner.github.io');
@@ -423,6 +454,35 @@ test('the actual GitHub save writes the fresh raw document with only the edited 
   const body = JSON.parse(requests[1].body);
   assert.equal(body.sha, 'fresh-sha');
   assert.deepEqual(JSON.parse(atob(body.content)), { ...original, searches: [{ ...original.searches[0], name: 'Saved name' }] });
+});
+
+test('a save never overwrites invalid UTF-8 with replacement characters', async () => {
+  let writes = 0;
+  const page = dashboard({
+    state: {repo: 'owner/watch', token: 'test-token'},
+    fetch: async (url, opts) => {
+      if (opts.method === 'PUT') writes++;
+      const content = btoa('{"version":2,"note":"\xff"}');
+      return {ok: true, json: async () => ({content, sha: 'fresh-sha'})};
+    }
+  });
+  await assert.rejects(page.commitChange(c => page.insertSearch(c, search()), 'Add search'), /config.json/i);
+  assert.equal(writes, 0);
+});
+
+test('turning optional fields back off leaves their inherited values and concurrent edits alone', () => {
+  const config = {version: 2, defaults: {top: null}, searches: [search({alert: {under: 1200}})]};
+  const draft = dashboard().draftFromSearch(config.searches[0], config.defaults);
+  draft.name = 'Renamed';
+  // The user typed into Top and Drop, then restored All and unchecked Drop.
+  draft.top = '8';
+  draft.alert.dropPct = '10';
+  for (const fresh of [config, {...config, defaults: {top: 5}, searches: [
+    search({alert: {under: 1200, require: {drop_pct: 15}}})
+  ]}]) {
+    const saved = dashboard().applyDraft(fresh, 'holiday', draft);
+    assert.deepEqual(saved.searches[0], {...fresh.searches[0], name: 'Renamed'});
+  }
 });
 
 test('the actual GitHub save performs no PUT when the server config is malformed', async () => {

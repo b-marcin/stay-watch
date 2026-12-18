@@ -16,7 +16,7 @@ export function pendingText(p) {
 
 export function createSync({window, state, sampleName, renderApp, apiReady, markTokenInvalid, requireConnected}) {
   const fetch = window.fetch.bind(window);
-  const writer = createWriter({state, sampleName, fetch});
+  const writer = createWriter({state, sampleName, fetch, onRejected: markTokenInvalid});
   let generation = 0;
   let timer = null;
   let reading = false;
@@ -44,12 +44,18 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
   function accept(snapshot) {
     const {config, revision, latest, settled, history, historyFailed, unavailable, source, scanned} = snapshot;
     const pending = state.pending;
+    if (source === "api" && snapshot.committed < state.committed) {
+      throw new Error("This read predates the last configuration change.");
+    }
     if (pending?.saved && revision !== pending.revision &&
-        (!snapshot.committed || snapshot.committed <= pending.committed)) {
+        (!snapshot.committed || snapshot.committed <= (pending.committed ?? state.committed))) {
       throw new Error("This read predates the saved settings.");
     }
     const previous = state.latest ? Date.parse(state.latest.scanned_at) : pending?.previous ?? -Infinity;
     if (latest && scanned < previous) throw new Error("This read predates the last scan.");
+    if (state.latest && !latest && revision === state.revision) {
+      throw new Error("This read is missing the last verified scan.");
+    }
     if (state.unavailable && revision === state.revision) {
       const failedAt = Date.parse(state.unavailable.at);
       if (!(scanned >= failedAt || Date.parse(unavailable?.at) >= failedAt)) {
@@ -59,8 +65,7 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     // A cached Pages deployment must never roll back an API read or a just-saved draft.
     if (source === "pages" && state.revision) {
       if (state.fromApi && revision !== state.revision) throw new Error("Pages is behind GitHub.");
-      if ((state.latest && !latest && revision === state.revision) ||
-          (pending && latest && scanned <= previous)) {
+      if (pending && latest && scanned <= previous) {
         throw new Error("Pages is behind the last scan.");
       }
     }
@@ -73,7 +78,8 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     }
     Object.assign(state, {
       config, revision, latest, history, historyFailed, unavailable,
-      configError: false, error: false, fromApi: state.fromApi || source === "api"
+      committed: snapshot.committed ?? state.committed,
+      configError: false, error: snapshot.scanFailed, fromApi: state.fromApi || source === "api"
     });
   }
 
@@ -82,10 +88,11 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     reading = true;
     cancelPoll();
     try {
+      const connection = {repo: state.repo, token: state.token};
       const files = await readFiles({
-        fetch, connection: {repo: state.repo, token: state.token}, sampleName,
+        fetch, connection, sampleName,
         location: window.location, useApi: apiReady(),
-        onRejected() { if (epoch === generation) markTokenInvalid(); }
+        onRejected() { if (epoch === generation && connection.token === state.token) markTokenInvalid(); }
       });
       if (epoch !== generation) return;
       const snapshot = await assembleSnapshot(files, sampleName, state.pending);
@@ -138,7 +145,7 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
         const latest = displayableScan(state.config, result.config, state.latest);
         Object.assign(state, {
           latest, history: latest ? state.history : {}, historyFailed: !!latest && state.historyFailed,
-          revision: result.revision,
+          revision: result.revision, committed: result.committed ?? state.committed,
           error: false, configError: false, fromApi: !sampleName
         });
       } else {
