@@ -53,6 +53,7 @@ export function mount(window) {
     unavailable: null,
     revision: null,
     committed: null,
+    head: null,
     open: {},
     showAll: Object.create(null),
     openTrip: {},
@@ -152,6 +153,7 @@ export function mount(window) {
     state.config = emptyConfig();
     state.revision = null;
     state.committed = null;
+    state.head = null;
     state.history = {};
     state.historyFailed = false;
     state.unavailable = null;

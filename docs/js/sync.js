@@ -1,5 +1,5 @@
 import {
-  createWriter, readFiles
+  createWriter, headOrder, readFiles
 } from "./repository.js";
 import {
   assembleSnapshot, displayableScan
@@ -41,16 +41,26 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     return {scope, revision, previous, committed, saved, since: Date.now(), sample: !!sampleName};
   }
 
+  // Why commit times say this read is older, or null. A save without a commit
+  // time has no lower bound, so only GitHub's ancestry can replace it.
+  function predates(snapshot) {
+    const pending = state.pending;
+    if (snapshot.source === "api" && snapshot.committed < state.committed) {
+      return "This read predates the last configuration change.";
+    }
+    if (pending?.saved && snapshot.revision !== pending.revision &&
+        (!pending.committed || !snapshot.committed || snapshot.committed <= pending.committed)) {
+      return "This read predates the saved settings.";
+    }
+    return null;
+  }
+
   function accept(snapshot) {
     const {config, revision, latest, settled, history, historyFailed, unavailable, source, scanned} = snapshot;
     const pending = state.pending;
-    if (source === "api" && snapshot.committed < state.committed) {
-      throw new Error("This read predates the last configuration change.");
-    }
-    if (pending?.saved && revision !== pending.revision &&
-        (!snapshot.committed || snapshot.committed <= (pending.committed ?? state.committed))) {
-      throw new Error("This read predates the saved settings.");
-    }
+    if (snapshot.order === "before") throw new Error("This read predates the last one.");
+    const stale = snapshot.order === "after" ? null : predates(snapshot);
+    if (stale) throw new Error(stale);
     const previous = state.latest ? Date.parse(state.latest.scanned_at) : pending?.previous ?? -Infinity;
     if (latest && scanned < previous) throw new Error("This read predates the last scan.");
     if (state.latest && !latest && revision === state.revision) {
@@ -78,7 +88,7 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     }
     Object.assign(state, {
       config, revision, latest, history, historyFailed, unavailable,
-      committed: snapshot.committed ?? state.committed,
+      committed: snapshot.committed ?? state.committed, head: source === "api" ? snapshot.head : state.head,
       configError: false, error: snapshot.scanFailed, fromApi: state.fromApi || source === "api"
     });
   }
@@ -97,6 +107,12 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
       if (epoch !== generation) return;
       const snapshot = await assembleSnapshot(files, sampleName, state.pending);
       if (epoch !== generation || state.editing) return;
+      // Different config revisions can share a timestamp. Skip comparisons for scan-only updates.
+      if (snapshot.source === "api" && state.head && snapshot.head !== state.head &&
+          (snapshot.revision !== state.revision || snapshot.committed !== state.committed)) {
+        snapshot.order = await headOrder(fetch, connection, state.head, snapshot.head);
+        if (epoch !== generation || state.editing) return;
+      }
       accept(snapshot);
     } catch (error) {
       if (epoch !== generation) return;
@@ -146,6 +162,8 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
         Object.assign(state, {
           latest, history: latest ? state.history : {}, historyFailed: !!latest && state.historyFailed,
           revision: result.revision, committed: result.committed ?? state.committed,
+          // Without the new commit's identity, no earlier head can prove it is newer.
+          head: result.changed ? result.head ?? null : state.head,
           error: false, configError: false, fromApi: !sampleName
         });
       } else {

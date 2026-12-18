@@ -802,3 +802,164 @@ test('expanded rows draw their verified history and release observers on close a
   row().dispatch();
   assert.equal(app.observers.size, 0);
 });
+
+// A successful PUT whose receipt has no commit: at most the content identity.
+const receiptless = withSha => repo => {
+  repo.config = repo.writes.at(-1);
+  repo.committed = '2026-12-11T12:00:00Z';
+  return response(withSha ? {content: {sha: revision(repo.config)}} : '');
+};
+const addAdult = async app => {
+  app.field('edit|s').dispatch();
+  app.field('ed|adults|+').dispatch();
+  await app.submit();
+};
+const scanOf = (repo, adults, at) => {
+  repo.snapshot.searches[0].adults = adults;
+  repo.snapshot.scanned_at = at;
+  repo.snapshot.config_revision = revision(repo.config);
+};
+
+test('a stale read cannot undo a save whose receipt has no commit time, even after a Pages load', async t => {
+  let now;
+  t.mock.method(Date, 'now', () => now);
+  for (const clock of ['2026-12-11T11:00:00Z', '2026-12-11T12:30:00Z']) {
+    now = Date.parse(clock);
+    const repo = fixture(original, receiptless(true));
+    const stale = fixture();
+    let route = repo.network;
+    const app = page((url, opts) => route(url, opts));
+    repo.apiError = 503;
+    await app.ready;
+    assert.equal(app.state.fromApi, false);
+    assert.ok(booked(app));
+    repo.apiError = 0;
+    await addAdult(app);
+    assert.equal(repo.config.searches[0].adults, 3);
+    route = stale.network;
+    await app.refresh();
+    assert.equal(app.state.config.searches[0].adults, 3, clock);
+    assert.equal(app.state.pending?.revision, revision(repo.config));
+    assert.equal(booked(app), undefined);
+    assert.equal(app.timers.size, 1);
+    route = repo.network;
+    scanOf(repo, 3, '2026-12-11T12:05:00Z');
+    await app.refresh();
+    assert.match(booked(app).attrs.href, /r1_adults=3/, 'the matching revision still settles despite clock skew');
+    assert.equal(app.state.pending, null);
+  }
+});
+
+test('a delayed read of an edit merged into a receipt-less save cannot replace it', async () => {
+  for (const withSha of [false, true]) {
+    const repo = fixture(original, receiptless(withSha));
+    const between = fixture({...original, top: 5});
+    between.committed = '2026-12-11T10:00:00Z';
+    between.snapshot.searches[0].top = 5;
+    scanOf(between, 2, '2026-12-11T10:30:00Z');
+    let route = repo.network;
+    const app = page((url, opts) => route(url, opts));
+    await app.ready;
+    assert.ok(booked(app));
+    repo.config.searches[0].top = 5; // Another editor saves between our load and our save.
+    await addAdult(app);
+    assert.deepEqual([repo.config.searches[0].adults, repo.config.searches[0].top], [3, 5]);
+    route = between.network;
+    await app.refresh();
+    assert.equal(app.state.config.searches[0].adults, 3);
+    assert.equal(booked(app), undefined);
+    assert.ok(app.state.pending?.saved);
+    route = repo.network;
+    scanOf(repo, 3, '2026-12-11T12:05:00Z');
+    repo.snapshot.searches[0].top = 5;
+    await app.refresh();
+    assert.match(booked(app).attrs.href, /r1_adults=3/);
+  }
+});
+
+test('GitHub ancestry orders configuration commits with inconsistent timestamps', async () => {
+  const direct = await connected();
+  direct.repo.lineage.push(direct.repo.head = 'merge');
+  direct.repo.config.searches[0].adults = 3;
+  direct.repo.committed = '2026-12-11T08:59:58Z';
+  scanOf(direct.repo, 3, '2026-12-11T11:05:00Z');
+  await direct.refresh();
+  assert.match(booked(direct).attrs.href, /r1_adults=3/);
+  assert.equal(direct.state.error, false);
+
+  const app = await connected();
+  const {repo} = app;
+  const at = (head, adults, committed) => {
+    repo.head = head;
+    repo.config.searches[0].adults = adults;
+    repo.committed = committed;
+  };
+  repo.lineage.push('merge');
+  at('forced', 3, '2026-12-11T08:59:58Z');
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 2, 'unknown ancestry falls back to commit times');
+  at('merge', 3, '2026-12-11T08:59:58Z');
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 3);
+  assert.equal(booked(app), undefined);
+  assert.ok(app.state.pending);
+  at('test-head', 2, '2026-12-11T09:00:00Z');
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 3, 'an older head cannot roll back the newer settings');
+  assert.equal(booked(app), undefined);
+  at('merge', 3, '2026-12-11T08:59:58Z');
+  scanOf(repo, 3, '2026-12-11T11:05:00Z');
+  await app.refresh();
+  assert.match(booked(app).attrs.href, /r1_adults=3/);
+  assert.equal(app.state.pending, null);
+});
+
+test('different settings committed in the same second are ordered even before the next scan', async () => {
+  const repo = fixture();
+  let comparisons = 0;
+  const app = page((url, opts) => {
+    if (url.includes('/compare/')) comparisons++;
+    return repo.network(url, opts);
+  });
+  await app.ready;
+  repo.lineage.push(repo.head = 'scan-only');
+  repo.snapshot.scanned_at = '2026-12-11T11:00:00Z';
+  await app.refresh();
+  assert.equal(comparisons, 0);
+  assert.match(booked(app).attrs.href, /r1_adults=2/);
+
+  repo.lineage.push(repo.head = 'party-change');
+  repo.config.searches[0].adults = 3;
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 3);
+  assert.equal(booked(app), undefined);
+
+  repo.head = 'scan-only';
+  repo.config.searches[0].adults = 2;
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 3);
+  assert.ok(app.state.pending);
+  assert.equal(booked(app), undefined);
+});
+
+test('the saved commit orders later reads even when their commit times disagree', async () => {
+  const app = await connected(original, repo => {
+    repo.config = repo.writes.at(-1);
+    repo.committed = '2026-12-11T12:00:00Z';
+    repo.lineage.push(repo.head = 'saved');
+    return response({content: {sha: revision(repo.config)}, commit: {sha: 'saved', committer: {date: repo.committed}}});
+  });
+  const {repo} = app;
+  await addAdult(app);
+  const ours = revision(repo.config);
+  Object.assign(repo, {head: 'test-head', committed: '2026-12-11T12:00:01Z'});
+  repo.config.searches[0].adults = 2;
+  await app.refresh();
+  assert.equal(app.state.pending?.revision, ours, 'the replaced head cannot undo the save');
+  repo.lineage.push(repo.head = 'other');
+  repo.config.searches[0].adults = 4;
+  repo.committed = '2026-12-11T11:59:59Z';
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 4);
+  assert.match(app.get('notes').textContent, /changed again/);
+});

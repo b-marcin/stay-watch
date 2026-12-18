@@ -147,6 +147,6 @@ export async function assembleSnapshot(files, sample, pending) {
   const history = latest ? await verifiedHistory(files.history, latest) : null;
   return {
     revision, config, latest, settled, unavailable, history: history || {}, historyFailed: !!latest && !history,
-    source: files.source, committed: files.committed, scanned, scanFailed
+    source: files.source, committed: files.committed, head: files.head, scanned, scanFailed
   };
 }

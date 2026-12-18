@@ -117,7 +117,8 @@ function fixture(search = original, intercept) {
   const repo = {
     config: { version: 2, searches: [structuredClone(search)], tracked: [] },
     writes: [], reads: [], snapshot: structuredClone(latest), history: {},
-    committed: '2026-12-11T09:00:00Z', head: 'test-head', blobs: new Map()
+    committed: '2026-12-11T09:00:00Z', head: 'test-head', blobs: new Map(),
+    lineage: ['test-head'] // Heads in commit order, for the compare endpoint.
   };
   const keep = config => {
     const sha = revision(config);
@@ -131,6 +132,12 @@ function fixture(search = original, intercept) {
     if (location.pathname.endsWith('/commits')) {
       if (repo.apiError) return response({}, repo.apiError);
       return response([{sha: repo.head, commit: {committer: {date: repo.committed}}}]);
+    }
+    const compare = location.pathname.split('/compare/')[1];
+    if (compare) {
+      const [base, head] = compare.split('...').map(sha => repo.lineage.indexOf(decodeURIComponent(sha)));
+      if (base < 0 || head < 0) return response({}, 404);
+      return response({status: head > base ? 'ahead' : head < base ? 'behind' : 'identical'});
     }
     const blob = location.pathname.split('/git/blobs/')[1];
     if (blob) {

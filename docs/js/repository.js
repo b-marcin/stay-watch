@@ -132,7 +132,8 @@ export function createWriter({state, sampleName, fetch, onRejected}) {
         return {
           config: next, changed: true,
           revision: saved?.content?.sha || await configHash(new TextEncoder().encode(encodeConfig(next))),
-          committed: Date.parse(saved?.commit?.committer?.date) || null
+          committed: Date.parse(saved?.commit?.committer?.date) || null,
+          head: saved?.commit?.sha || null
         };
       }
       if (res.status === 401) onRejected?.();
@@ -197,7 +198,22 @@ async function fromGitHub(fetch, connection) {
       if (error.status === 401) throw error;
     }
   }
-  return {config, latest, history, scannedConfig, committed: Date.parse(change.commit.committer.date), source: "api"};
+  return {
+    config, latest, history, scannedConfig, head: head.sha,
+    committed: Date.parse(change.commit.committer.date), source: "api"
+  };
+}
+
+// Committer clocks can run backwards; ancestry cannot. Null when GitHub can't say.
+export async function headOrder(fetch, connection, base, head) {
+  const url = github + connection.repo + "/compare/" + encodeURIComponent(base) + "..." +
+    encodeURIComponent(head) + "?per_page=1";
+  try {
+    const status = (await fetchFile(fetch, url, ghHeaders(connection.token, false)))?.value?.status;
+    return status === "ahead" ? "after" : status === "behind" ? "before" : null;
+  } catch (error) {
+    return null;
+  }
 }
 
 export async function readFiles({fetch, connection, sampleName, location, useApi, onRejected}) {
