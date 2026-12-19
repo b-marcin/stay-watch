@@ -174,6 +174,12 @@
         115200,
         "Cena dnia - oferta elastyczna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        115400,
+        "Cena dnia - oferta elastyczna",
+        "Standard Room"
       ]
     ],
     "2027-01-02_2027-01-04": [
@@ -324,6 +330,12 @@
       [
         "2026-12-18T13:59:03+01:00",
         104100,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        106500,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -496,6 +508,12 @@
         145000,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        146100,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-01-16_2027-01-18": [
@@ -652,6 +670,12 @@
       [
         "2026-12-18T13:59:03+01:00",
         103100,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        104200,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -916,6 +940,12 @@
         103800,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        104200,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-02-27_2027-03-01": [
@@ -1130,6 +1160,12 @@
         97900,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        98300,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-01-30_2027-02-01": [
@@ -1258,6 +1294,12 @@
         103000,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        103200,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-02-13_2027-02-15": [
@@ -1318,6 +1360,12 @@
       [
         "2026-12-16T20:30:08+01:00",
         155600,
+        "Nocleg z obiadokolacją",
+        "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        156400,
         "Nocleg z obiadokolacją",
         "Standard Room"
       ]
@@ -1580,6 +1628,12 @@
       [
         "2026-12-18T13:59:03+01:00",
         104900,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        106000,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -1868,6 +1922,12 @@
         108800,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        109200,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-02-26_2027-02-28": [
@@ -1952,6 +2012,12 @@
       [
         "2026-12-18T13:59:03+01:00",
         120100,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        120300,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -2062,6 +2128,12 @@
       [
         "2026-12-18T13:59:03+01:00",
         98800,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        98700,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -2260,6 +2332,12 @@
         161800,
         "Nocleg z obiadokolacją",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        162600,
+        "Nocleg z obiadokolacją",
+        "Standard Room"
       ]
     ],
     "2027-01-22_2027-01-24": [
@@ -2438,6 +2516,12 @@
         199400,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        200200,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2026-12-26_2026-12-28": [
@@ -2584,6 +2668,12 @@
         134600,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        130000,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-03-13_2027-03-15": [
@@ -2658,6 +2748,12 @@
         112800,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        113000,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-03-20_2027-03-22": [
@@ -2724,6 +2820,12 @@
       [
         "2026-12-18T13:59:03+01:00",
         112800,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        113300,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -2874,6 +2976,12 @@
         129500,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        129900,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-03-12_2027-03-14": [
@@ -2940,6 +3048,12 @@
       [
         "2026-12-18T13:59:03+01:00",
         129100,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        129300,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -3128,6 +3242,12 @@
         116400,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        117100,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-04-24_2027-04-26": [
@@ -3152,6 +3272,12 @@
       [
         "2026-12-18T13:59:03+01:00",
         118500,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        118700,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
@@ -3200,6 +3326,12 @@
         134000,
         "Oferta bezzwrotna",
         "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        135800,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-04-23_2027-04-25": [
@@ -3224,6 +3356,12 @@
       [
         "2026-12-18T13:59:03+01:00",
         140100,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-19T10:24:23+01:00",
+        140600,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
