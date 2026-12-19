@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-18T20:49:59+01:00",
+  "scanned_at": "2026-12-19T01:39:32+01:00",
   "config_revision": "c7c1ffdc2af8a9bdf78cece1e37e0d12df14f918",
   "searches": [
     {
@@ -426,25 +426,6 @@
           "cancel": "non-refundable"
         },
         {
-          "key": "2026-12-18_2026-12-20",
-          "check_in": "2026-12-18",
-          "check_out": "2026-12-20",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 2,
-          "previous_price": 123000,
-          "alert_match": false,
-          "price": 126800,
-          "per_night": 63400,
-          "recent_lowest": 110200,
-          "original": null,
-          "rooms_left": 18,
-          "offer_name": "Cena dnia - oferta elastyczna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "free until 3 days before"
-        },
-        {
           "key": "2027-03-05_2027-03-07",
           "check_in": "2027-03-05",
           "check_out": "2027-03-07",
@@ -685,7 +666,7 @@
           "per_night": 99700,
           "recent_lowest": 165900,
           "original": null,
-          "rooms_left": 11,
+          "rooms_left": 10,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -778,5 +759,5 @@
       "lowest_seen": 97900
     }
   ],
-  "history_revision": "267a7dd0f233fb47c17d4ca346edd67312fb3000e92886b941d9e923ca67ec9d"
+  "history_revision": "b53f9344ac92e6b93c5c468e8dd382ee4173a806bb1f5b3b9e703abfa45637ac"
 }
