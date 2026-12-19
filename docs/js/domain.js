@@ -213,6 +213,24 @@ export function orderStays(stays) {
   return priced.concat(sold);
 }
 
+/* This compares price alone. The scanner can still reject a stay on other filters. */
+export function priceGap(summary) {
+  if (!summary.cheapest || !isNumber(summary.threshold)) return null;
+  var delta = summary.cheapest.price - summary.threshold;
+  var limit = formatPln(summary.threshold);
+  if (delta === 0) {
+    return { value: "At limit", below: false, detail: limit + " · needs a drop of " + formatPln(1) };
+  }
+  if (!isNumber(summary.vsAlertPct) || roundHalfUp(summary.vsAlertPct) === 0) {
+    return { value: formatSignedPln(delta), below: delta < 0, detail: "Limit " + limit };
+  }
+  return {
+    value: formatSignedPct(summary.vsAlertPct),
+    below: delta < 0,
+    detail: formatPln(Math.abs(delta)) + (delta < 0 ? " below " : " above ") + limit
+  };
+}
+
 /* The search's email limit in whole złoty, or null when the search sends no alerts. */
 export function alertUnder(search) {
   return search && search.alert && isNumber(search.alert.under) ? search.alert.under : null;

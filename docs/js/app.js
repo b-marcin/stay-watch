@@ -19,6 +19,7 @@ import {
 import {
   createEditor
 } from "./editor.js";
+import { createComparison } from "./comparison.js";
 
 export function mount(window) {
   const {document, navigator} = window;
@@ -57,6 +58,7 @@ export function mount(window) {
     open: {},
     showAll: Object.create(null),
     openTrip: {},
+    compare: new Map(),
     editing: null,
     draft: null,
     confirmDelete: null,
@@ -162,6 +164,7 @@ export function mount(window) {
     state.draft = null;
     state.confirmDelete = null;
     state.active = null;
+    state.compare.clear();
     state.notice = null;
     state.latest = null;
     return load();
@@ -565,6 +568,8 @@ export function mount(window) {
     if (live && Array.isArray(live.stays)) {
       var summary = summarize(live);
       section.appendChild(kpiRow(live, summary));
+      const comparison = comparePanel(live);
+      if (comparison) section.appendChild(comparison);
       var split = el("div", { class: "split" });
       split.appendChild(staysCard(live, summary));
       if (live.stays.length >= 3) split.appendChild(heatCard(live, heatReference(summary)));
@@ -736,6 +741,7 @@ export function mount(window) {
     CONNECT_HINT, state, nowMs, el, svgEl, findByAttr, isConnected: canEdit, requireConnected, guard,
     showTip, hideTip, renderApp, window, document, runEdit, navigator
   });
+  const comparePanel = createComparison({ state, el });
   const editorPanel = createEditor({
     state, nowMs, scanDay, el, closeEditor, saveEditor, renderApp, runEdit
   });

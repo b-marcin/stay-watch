@@ -3,6 +3,7 @@ const test = require('node:test');
 const domain = require('../docs/js/domain.js');
 const config = require('../docs/js/config.js');
 const repository = require('../docs/js/repository.js');
+const harness = require('./dashboard-harness.cjs');
 
 function dashboard(options) {
   return {...domain, ...config, ...repository, ...(options ? repository.createWriter(options) : {})};
@@ -505,3 +506,33 @@ for (const example of require('./fixtures/config-contract.json')) {
     if (example.tripId) assert.equal(config.effectiveConfig(raw).tracked[0].id, example.tripId);
   });
 }
+
+test('the price gap distinguishes a one-grosz difference from equality and from matching all filters', () => {
+  const gap = (price, under = 1200) => domain.priceGap(domain.summarize({
+    alert: under === null ? null : { under },
+    stays: [{ ...stay, price, alert_match: false, nights: 2 }],
+  }));
+  assert.deepEqual(gap(119999), { value: '−0,01' + NBSP + 'zł', below: true, detail: 'Limit ' + domain.formatPln(120000) });
+  assert.deepEqual(gap(120001), { value: '+0,01' + NBSP + 'zł', below: false, detail: 'Limit ' + domain.formatPln(120000) });
+  assert.deepEqual(gap(120000), { value: 'At limit', below: false, detail: domain.formatPln(120000) + ' · needs a drop of ' + domain.formatPln(1) });
+  assert.deepEqual(gap(99000), { value: '−18%', below: true, detail: domain.formatPln(21000) + ' below ' + domain.formatPln(120000) });
+  assert.deepEqual(gap(130000), { value: '+8%', below: false, detail: domain.formatPln(10000) + ' above ' + domain.formatPln(120000) });
+  // Half a percent is where the złoty amount gives way to a rounded percentage.
+  assert.equal(gap(119401).value, '−5,99' + NBSP + 'zł');
+  assert.equal(gap(119400).value, '−1%');
+  assert.equal(gap(120599).value, '+5,99' + NBSP + 'zł');
+  assert.equal(gap(120600).value, '+1%');
+  assert.equal(gap(120000, null), null);
+  assert.equal(gap(null), null);
+});
+
+test('one grosz below the limit is marked as below without counting as an alert match', async () => {
+  const repo = harness.fixture();
+  Object.assign(repo.snapshot.searches[0].stays[0], { price: 119999, per_night: 59999, alert_match: false });
+  const app = harness.page(repo.network);
+  await app.ready;
+  const tile = label => app.nodes().find(n => n.className === 'kpi' && n.children[0].textContent === label);
+  assert.equal(tile('vs alert').children[1].textContent, '−0,01' + NBSP + 'zł');
+  assert.equal(tile('vs alert').children[1].className, 'kpi-value good');
+  assert.equal(tile('Alert matches').children[1].textContent, '0');
+});

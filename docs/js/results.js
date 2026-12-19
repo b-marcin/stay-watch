@@ -1,7 +1,7 @@
 import {
   DASH, WEEKDAY_LETTER, WEEKDAY_NAME, isNumber, roundHalfUp, formatPln, formatCompactPln,
   formatSignedPct, formatSignedPln, formatStay, formatWindow, isPriced, stayFlags, orderStays,
-  alertUnder, defaultRows, bookUrl, copyText, calendarLayout, calendarMonths, formatDay
+  alertUnder, priceGap, defaultRows, bookUrl, copyText, calendarLayout, calendarMonths, formatDay
 } from "./domain.js";
 import {
   findById, todayIso, nightsBetween, nightsText, adultsText, effectiveConfig, isTrackedStay,
@@ -356,11 +356,12 @@ export function createResults({
     var c = summary.cheapest;
     var th = summary.threshold;
     var hasAlert = th !== null;
-    var thText = hasAlert ? formatPln(th) : "no alert set";
+    var gap = priceGap(summary);
+    var thText = gap ? gap.detail : hasAlert ? formatPln(th) : "no alert set";
     var underValue = hasAlert && summary.priced > 0 ? String(summary.underCount) : DASH;
     var underSub = !hasAlert ? "no alert set" : summary.priced > 0 ? "of " + summary.priced + " priced" : "no prices";
-    var alertValue = hasAlert && c ? formatSignedPct(summary.vsAlertPct) : DASH;
-    var alertGood = hasAlert && c && roundHalfUp(summary.vsAlertPct) < 0;
+    var alertValue = gap ? gap.value : DASH;
+    var alertGood = gap && gap.below;
     var lowValue = c && summary.vsLowPct !== null ? formatSignedPct(summary.vsLowPct) : DASH;
     var lowGood = c && summary.vsLowPct !== null && roundHalfUp(summary.vsLowPct) < 0;
     var cheapSub = c ? formatStay(c.check_in, c.check_out) : (summary.total ? "All sold out" : "No stays");
@@ -368,7 +369,7 @@ export function createResults({
       kpi("Cheapest", c ? formatPln(c.price) : DASH, cheapSub, "Cheapest priced stay in this search, total for the whole stay"),
       kpi("Per night", c ? formatPln(summary.perNight) : DASH, c ? nightsText(search.nights) : "", "Cheapest stay's price per night"),
       kpi("Alert matches", underValue, underSub, "Stays matching the amount and every required filter"),
-      kpi("vs alert", alertValue, thText, "Cheapest stay against the alert threshold", alertGood ? "good" : ""),
+      kpi("vs alert", alertValue, thText, "The cheapest price must be strictly below the limit. Other alert filters still apply.", alertGood ? "good" : ""),
       kpi("vs 30-day low", lowValue, summary.lowest !== null ? formatPln(summary.lowest) : "no 30-day low", "Cheapest stay against the hotel's lowest price of the last 30 days", lowGood ? "good" : "")
     ]);
   }

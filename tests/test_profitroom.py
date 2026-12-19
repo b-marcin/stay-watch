@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from stay_watch.model import Catalog, Stay
+from stay_watch.model import Catalog, Stay, StayResult
 from stay_watch.profitroom import (
     FixtureClient,
     HttpResult,
@@ -17,7 +17,8 @@ from stay_watch.profitroom import (
     urllib_fetcher,
 )
 from stay_watch.rank import rank_search
-from tests.support import make_search
+from stay_watch.render import describe
+from tests.support import make_quote, make_search
 
 FIXTURES = Path(__file__).parent / "fixtures"
 STAY = Stay(date(2026, 12, 4), date(2026, 12, 6))
@@ -83,6 +84,14 @@ def test_an_unknown_profile_does_not_inherit_another_rates_free_cancellation():
     ]}])
     assert offers[1].cancel_for(2) == "free until 3 days before"
     assert offers[1].cancel_for(3) == "cancellation terms unavailable"
+
+
+def test_the_dashboard_recognizes_every_unavailable_term():
+    known = json.loads((FIXTURES / "unavailable-terms.json").read_text(encoding="utf-8"))
+    result = StayResult(STAY, make_quote(1000, STAY), 1)
+    described = [describe(result, Catalog(offers, {})) for offers in ({}, parse_offers([{"id": 1}]))]
+    assert {meal for _offer, _room, meal, _cancel in described} == set(known["meal_plan"])
+    assert {cancel for *_rest, cancel in described} == set(known["cancel"])
 
 
 def test_nonrefundable_profile_cannot_advertise_free_cancellation():
