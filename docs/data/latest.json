@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-19T22:28:05+01:00",
+  "scanned_at": "2026-12-20T06:16:21+01:00",
   "config_revision": "c7c1ffdc2af8a9bdf78cece1e37e0d12df14f918",
   "searches": [
     {
@@ -39,7 +39,7 @@
           "per_night": 49150,
           "recent_lowest": 97900,
           "original": null,
-          "rooms_left": 32,
+          "rooms_left": 31,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -58,7 +58,7 @@
           "per_night": 49350,
           "recent_lowest": 98700,
           "original": null,
-          "rooms_left": 32,
+          "rooms_left": 31,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -153,7 +153,7 @@
           "per_night": 53950,
           "recent_lowest": 100700,
           "original": null,
-          "rooms_left": 23,
+          "rooms_left": 24,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -310,25 +310,6 @@
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
           "cancel": "non-refundable"
-        },
-        {
-          "key": "2026-12-19_2026-12-21",
-          "check_in": "2026-12-19",
-          "check_out": "2026-12-21",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 2,
-          "previous_price": 115200,
-          "alert_match": true,
-          "price": 115400,
-          "per_night": 57700,
-          "recent_lowest": 103800,
-          "original": null,
-          "rooms_left": 20,
-          "offer_name": "Cena dnia - oferta elastyczna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "free until 3 days before"
         },
         {
           "key": "2027-04-03_2027-04-05",
@@ -749,7 +730,7 @@
       "per_night": 49150,
       "recent_lowest": 97900,
       "original": null,
-      "rooms_left": 32,
+      "rooms_left": 31,
       "offer_name": "Oferta bezzwrotna",
       "room_name": "Standard Room",
       "meal_plan": "breakfast",
@@ -759,5 +740,5 @@
       "lowest_seen": 97900
     }
   ],
-  "history_revision": "6bfc6d55aef2abbb614bb56098099baa75a5c8c82316e5ca88b8113c2587396a"
+  "history_revision": "64243f3085fe6c1eac21f16450779760156fe1c90bd3279a06737d724b123762"
 }
