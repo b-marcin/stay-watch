@@ -7,6 +7,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
+from http.client import IncompleteRead
 from pathlib import Path
 
 from stay_watch.model import Catalog, OfferInfo, Quote, Stay
@@ -197,17 +198,19 @@ def _name_from_translations(translations: object) -> str | None:
             if (
                 isinstance(message, dict)
                 and message.get("fieldName") == "name"
-                and message.get("value")
+                and isinstance(message.get("value"), str)
+                and message["value"].strip()
             ):
-                by_locale[str(locale)] = str(message["value"])
+                by_locale[str(locale)] = message["value"].strip()
                 break
     return by_locale.get("pl") or by_locale.get("en")
 
 
 def meal_plan_label(code: object) -> str:
-    if code == 19:
+    number = _as_int(code)
+    if number == 19:
         return "breakfast"
-    if code == 20:
+    if number == 20:
         return "half board"
     return f"other (code {code})"
 
@@ -267,8 +270,8 @@ def parse_rooms(payload: object) -> dict[int, str]:
         gallery = item.get("gallery") if isinstance(item.get("gallery"), dict) else {}
         title = gallery.get("title")
         name = _name_from_translations(item.get("translations"))
-        if not name and title:
-            name = str(title)
+        if not name and isinstance(title, str):
+            name = title.strip()
         rooms[room_id] = name or f"room {room_id}"
     return rooms
 
@@ -290,6 +293,9 @@ class ProfitroomClient:
         self.skipped_proposals = 0
 
     def catalog(self) -> Catalog:
+        # Each scan or one-off search reads its catalog before fetching stays.
+        self._cache.clear()
+        self.skipped_proposals = 0
         offers = parse_offers(self._get_json(self._url("offers?status=1&lang=pl")))
         rooms = parse_rooms(self._get_json(self._url("rooms?lang=pl")))
         return Catalog(offers, rooms)
@@ -311,7 +317,7 @@ class ProfitroomClient:
         body = self._get(url)
         try:
             return json.loads(body)
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise ProfitroomError("booking feed did not return JSON") from exc
 
     def _get(self, url: str) -> bytes:
@@ -324,6 +330,9 @@ class ProfitroomClient:
                 self.sleep(2 ** (attempt - 1))
             try:
                 result = self.fetcher(url)
+            except IncompleteRead:
+                last = "incomplete response"
+                continue
             except TimeoutError:
                 last = "timed out"
                 continue
@@ -362,6 +371,8 @@ class FixtureClient:
         self.skipped_proposals = 0
 
     def catalog(self) -> Catalog:
+        self._cache.clear()
+        self.skipped_proposals = 0
         return self._catalog
 
     def quotes(self, stay: Stay, adults: int, codes: tuple[str, ...]) -> list[Quote]:

@@ -438,6 +438,7 @@ export function checkDraft(d, today) {
   else if (now !== null && f < now && draftChanged(d, "from")) errors.from = "From can't be in the past.";
   if (!configDate(d.to)) errors.to = "Pick a date.";
   else if (f !== null && t <= f) errors.to = "To must be after from.";
+  else if (now !== null && t < now && draftChanged(d, "to")) errors.to = "To can't be in the past.";
   if (!d.topAll && (draftChanged(d, "top") || draftChanged(d, "topAll")) && parseWhole(d.top, 1, MAX_TOP) === null) {
     errors.top = "Enter 1 to " + MAX_TOP + ".";
   }
@@ -515,13 +516,16 @@ export function applyDraft(config, id, draft, creating) {
   const base = creating || saved;
   const before = draft.original;
   const current = draftFromSearch(base, config.defaults);
-  // Disabled inputs retain the last typed text. Ignore it if the option
-  // was off both when the editor opened and when it was saved.
-  if (before.topAll && draft.topAll) draft = {...draft, top: before.top};
+  // Disabled inputs retain text. Ignore it both for unchanged options and
+  // when another editor independently turned the same option off.
+  if (draft.topAll && (before.topAll || current.topAll)) {
+    draft = {...draft, top: before.topAll ? before.top : current.top};
+  }
   if (!before.alert.under && !draft.alert.under) {
     draft = {...draft, alert: before.alert};
-  } else if (!before.alert.dropOn && !draft.alert.dropOn) {
-    draft = {...draft, alert: {...draft.alert, dropPct: before.alert.dropPct}};
+  } else if (!draft.alert.dropOn && (!before.alert.dropOn || !current.alert.dropOn)) {
+    const dropPct = before.alert.dropOn ? current.alert.dropPct : before.alert.dropPct;
+    draft = {...draft, alert: {...draft.alert, dropPct}};
   }
   mergeFields(before, draft, current, ["name", "from", "to", "adults", "nights", "mustInclude", "top+topAll"]);
   if (draftChanged(draft, "alert")) {

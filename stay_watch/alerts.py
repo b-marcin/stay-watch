@@ -14,7 +14,7 @@ def qualifies(alert: PriceAlert, result: StayResult, previous_price: int | None)
         return False
     if alert.recent_low and (quote.recent_lowest is None or price >= quote.recent_lowest):
         return False
-    if alert.discounted and quote.original is None:
+    if alert.discounted and (quote.original is None or price >= quote.original):
         return False
     if alert.drop_pct is not None:
         if previous_price is None or previous_price <= 0:

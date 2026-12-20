@@ -156,12 +156,14 @@ export function isPriced(stay) {
   return !!stay && !stay.sold_out && isNumber(stay.price);
 }
 
-/* Under the search's email limit (whole złoty, or null for no alert). The scanner's alert_match wins when it is
-   written; otherwise the price is tested against the limit. A tracked trip has no limit, so it never gets the badge. */
-export function isUnder(stay, under) {
+/* Older snapshots lack alert_match. They can prove a discount or a recent low,
+   but previous_price is the last different price, not necessarily the last scan. */
+export function isUnder(stay, under, require) {
   if (!isPriced(stay)) return false;
   if (typeof stay.alert_match === "boolean") return stay.alert_match;
-  return isNumber(under) && stay.price < under * 100;
+  if (!isNumber(under) || stay.price >= under * 100 || require?.drop_pct) return false;
+  if (require?.recent_low && !isBelowLowest(stay)) return false;
+  return !require?.discounted || (isNumber(stay.original) && stay.price < stay.original);
 }
 
 /* Cheaper than the hotel's own 30-day lowest: the same test as the alert's recent_low filter. */
@@ -179,9 +181,9 @@ export function hasFewRooms(stay) {
 
 /* Attention flags for one stay, in display order. Each has a short label and a tooltip. under is the search's
    limit in whole złoty, or null when the search sends no alerts. */
-export function stayFlags(stay, under) {
+export function stayFlags(stay, under, require) {
   var out = [];
-  if (isUnder(stay, under)) {
+  if (isNumber(under) && isUnder(stay, under, require)) {
     out.push({ kind: "under", label: "Alert match", tip: "Matches the amount and every required filter" });
   }
   if (isBelowLowest(stay)) {
@@ -258,7 +260,7 @@ export function summarize(search) {
     cheapest: cheapest,
     perNight: perNight,
     threshold: threshold,
-    underCount: priced.filter(function (s) { return isUnder(s, under); }).length,
+    underCount: priced.filter(function (s) { return isUnder(s, under, search.alert?.require); }).length,
     vsAlertPct: cheapest && threshold > 0 ? (cheapest.price - threshold) * 100 / threshold : null,
     lowest: cheapest && isNumber(cheapest.recent_lowest) ? cheapest.recent_lowest : null,
     vsLowPct: cheapest && isNumber(cheapest.recent_lowest) && cheapest.recent_lowest > 0
@@ -294,7 +296,7 @@ export function defaultRows(search) {
   return ordered.filter(function (s) {
     if (!isPriced(s)) return false;
     rank += 1;
-    return rank <= search.top || stayFlags(s, under).length > 0;
+    return rank <= search.top || stayFlags(s, under, search.alert?.require).length > 0;
   });
 }
 

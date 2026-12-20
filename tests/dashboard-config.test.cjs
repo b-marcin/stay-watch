@@ -486,6 +486,41 @@ test('turning optional fields back off leaves their inherited values and concurr
   }
 });
 
+test('two editors choosing All or clearing a drop filter agree despite disabled input text', () => {
+  const saved = search({top: 8, alert: {under: 1200, require: {drop_pct: 10}}});
+  const draft = config.draftFromSearch(saved);
+  draft.topAll = true;
+  draft.alert.dropOn = false;
+  draft.name = 'January';
+  const current = search({top: null, alert: {under: 1200, require: {drop_pct: null}}});
+  const fresh = {version: 2, searches: [current]};
+  assert.deepEqual(config.applyDraft(fresh, saved.id, draft).searches[0], {...current, name: 'January'});
+  const conflict = search({top: 4, alert: saved.alert});
+  assert.throws(() => config.applyDraft({version: 2, searches: [conflict]}, saved.id, draft), /changed elsewhere/);
+});
+
+test('edits cannot move check-out into the past even when the start date is unchanged', () => {
+  const draft = config.draftFromSearch(search({from: '2026-11-01', to: '2026-11-09'}));
+  assert.ok(config.checkDraft(draft, today).valid);
+  draft.to = '2026-11-10';
+  assert.ok(config.checkDraft(draft, today).errors.to);
+});
+
+test('legacy prices must satisfy all knowable alert conditions before getting a badge', () => {
+  const alert = {under: 1200, require: {discounted: true, recent_low: true}};
+  const discounted = {check_in: '2026-12-04', price: 99_000, original: 100_000, recent_lowest: 101_000};
+  const ordinary = {...discounted, check_in: '2026-12-05', price: 100_000};
+  const aboveLow = {...discounted, check_in: '2026-12-06', recent_lowest: 97_000};
+  const search = {alert, stays: [ordinary, discounted, aboveLow], top: 1};
+  assert.equal(domain.summarize(search).underCount, 1);
+  assert.deepEqual(domain.defaultRows(search), [discounted, ordinary], 'the separate 30-day low flag still counts');
+  alert.require.drop_pct = 1;
+  discounted.previous_price = 110_000; // Last different price, not necessarily the previous scan.
+  assert.equal(domain.summarize(search).underCount, 0);
+  discounted.alert_match = true;
+  assert.equal(domain.summarize(search).underCount, 1);
+});
+
 test('the actual GitHub save performs no PUT when the server config is malformed', async () => {
   const { page, requests } = savedDashboard({ version: 2, searches: [search()], tracked: [null] });
   await assert.rejects(page.commitChange((fresh) => page.removeSearch(fresh, 'holiday'), 'Delete search'), /config/i);

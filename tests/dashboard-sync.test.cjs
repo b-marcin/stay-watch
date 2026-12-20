@@ -482,6 +482,35 @@ test('testing the connected token updates editing controls after rejection and r
   assert.equal(app.fields('edit|s').length, 1);
 });
 
+test('a 401 on the history request also disables editing until reconnection', async () => {
+  const repo = fixture();
+  repo.historyStatus = 401;
+  const app = page(repo.network, null, 'custom.example', 'owner/watch');
+  await app.ready;
+  assert.equal(app.state.tokenInvalid, true);
+  assert.equal(app.fields('edit|s').length, 0);
+  assert.equal(app.state.historyFailed, true);
+  assert.ok(booked(app));
+});
+
+test('an older token test cannot invalidate the result of a newer one', async () => {
+  const repo = fixture();
+  let release;
+  const app = page((url, opts) => {
+    if (url.endsWith('config.json') && !release) return new Promise(resolve => { release = resolve; });
+    return repo.network(url, opts);
+  });
+  await app.ready;
+  app.get('gear').dispatch();
+  const slow = app.get('ghTest').dispatch();
+  await app.get('ghTest').dispatch();
+  release(response({}, 401));
+  await slow;
+  assert.equal(app.state.tokenInvalid, false);
+  assert.match(app.get('ghStatus').textContent, /readable/);
+  assert.ok(app.field('edit|s'));
+});
+
 test('an older copy of the same scan cannot dismiss a known outage', async () => {
   const app = await connected();
   app.repo.snapshot.last_attempt = {at: '2026-12-11T11:00:00Z', status: 'unavailable'};
@@ -531,6 +560,98 @@ test('public refresh retires old booking links and can follow a second edit whil
   await app.refresh();
   assert.match(booked(app).attrs.href, /r1_adults=4/);
   assert.equal(app.timers.size, 0);
+});
+
+test('public refresh keeps verified prices across tracking edits but retires them for filter changes', async () => {
+  const repo = fixture();
+  repo.apiError = 503;
+  const app = page(repo.network);
+  await app.ready;
+  assert.ok(booked(app));
+  repo.config.tracked.push(trip);
+  for (let poll = 0; poll < 2; poll++) {
+    await app.refresh();
+    assert.ok(booked(app));
+    assert.match(card(app, trip), /Scanning/);
+    assert.ok(app.state.pending);
+    assert.equal(app.state.error, false);
+  }
+  repo.config.searches[0].rooms = ['Suite'];
+  await app.refresh();
+  assert.equal(booked(app), undefined);
+  assert.deepEqual(app.state.config.searches[0].rooms, ['Suite']);
+});
+
+test('a stale Pages deployment cannot undo settings first seen while awaiting a scan', async () => {
+  const repo = fixture({...original, adults: 3});
+  repo.apiError = 503;
+  const app = page(repo.network);
+  await app.ready;
+  assert.ok(app.state.pending);
+  repo.config.searches[0].adults = 2;
+  await app.refresh();
+  assert.equal(booked(app), undefined);
+  assert.equal(app.state.config.searches[0].adults, 3);
+  repo.config.searches[0].adults = 3;
+  scanOf(repo, 3, '2026-12-11T12:05:00Z');
+  await app.refresh();
+  assert.match(booked(app).attrs.href, /r1_adults=3/);
+});
+
+test('a save already made in another tab cannot be undone by intervening scan commits', async () => {
+  const app = await connected();
+  app.repo.config.searches[0].adults = 3;
+  app.repo.committed = '2026-12-11T11:00:00Z';
+  app.repo.lineage.push('scan-only', app.repo.head = 'other-tab');
+  await addAdult(app);
+  assert.equal(app.repo.writes.length, 0);
+  assert.equal(booked(app), undefined);
+  app.repo.config.searches[0].adults = 2;
+  app.repo.committed = '2026-12-11T09:00:00Z';
+  for (const head of ['test-head', 'scan-only']) {
+    app.repo.head = head;
+    await app.refresh();
+    assert.equal(app.state.config.searches[0].adults, 3);
+    assert.equal(booked(app), undefined);
+  }
+  app.repo.head = 'other-tab';
+  app.repo.config.searches[0].adults = 3;
+  app.repo.committed = '2026-12-11T11:00:00Z';
+  scanOf(app.repo, 3, '2026-12-11T11:05:00Z');
+  await app.refresh();
+  assert.match(booked(app).attrs.href, /r1_adults=3/);
+  assert.equal(app.state.pending, null);
+});
+
+test('a newer GitHub configuration retires booking links even when its data was rolled back', async () => {
+  const app = await connected();
+  app.repo.lineage.push(app.repo.head = 'restored');
+  app.repo.config.searches[0].adults = 3;
+  app.repo.committed = '2026-12-11T11:00:00Z';
+  scanOf(app.repo, 3, '2026-12-11T08:30:00Z');
+  await app.refresh();
+  assert.equal(booked(app), undefined);
+  assert.equal(app.state.config.searches[0].adults, 3);
+  assert.ok(app.state.pending);
+  scanOf(app.repo, 3, '2026-12-11T11:10:00Z');
+  await app.refresh();
+  assert.match(booked(app).attrs.href, /r1_adults=3/);
+});
+
+test('a change discovered on save also supersedes the config initially read from Pages', async () => {
+  const repo = fixture();
+  repo.apiError = 503;
+  const app = page(repo.network);
+  await app.ready;
+  assert.equal(app.state.fromApi, false);
+  repo.apiError = 0;
+  repo.config.searches[0].adults = 3;
+  await addAdult(app);
+  assert.equal(repo.writes.length, 0);
+  repo.config.searches[0].adults = 2;
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 3);
+  assert.equal(booked(app), undefined);
 });
 
 test('an older API result cannot roll back a newer observation of the same settings', async () => {
@@ -744,6 +865,21 @@ test('a price below the amount can still fail an additional alert filter', () =>
   assert.equal(isUnder(stay, 1200), false);
 });
 
+test('a legacy stay under the limit is not marked as discounted without a higher original price', async () => {
+  const repo = fixture();
+  const alert = {under: 1200, require: {discounted: true}};
+  repo.config.searches[0].alert = repo.snapshot.searches[0].alert = alert;
+  repo.snapshot.config_revision = revision(repo.config);
+  delete repo.snapshot.searches[0].stays[0].alert_match;
+  const app = page(repo.network);
+  await app.ready;
+  assert.ok(booked(app));
+  assert.equal(app.nodes().some(n => n.className === 'chip under'), false);
+  repo.snapshot.searches[0].stays[0].original = 90_001;
+  await app.refresh();
+  assert.ok(app.nodes().some(n => n.className === 'chip under'));
+});
+
 test('the compact search picker and tabs share a selection and lock while editing', async () => {
   const app = page(async file => response(fs.readFileSync(path.join(docs, file), 'utf8')), 'many');
   await app.ready;
@@ -801,6 +937,16 @@ test('expanded rows draw their verified history and release observers on close a
   assert.equal(app.observers.size, 1);
   row().dispatch();
   assert.equal(app.observers.size, 0);
+});
+
+test('expanded histories do not transfer to unrelated repositories with the same keys', async () => {
+  const app = await connected();
+  app.nodes().find(n => n.attrs['data-row'] === 's|' + key).dispatch();
+  assert.equal(app.observers.size, 1);
+  app.get('repo').value = 'owner/another';
+  await app.get('ghSave').dispatch();
+  assert.equal(app.observers.size, 0);
+  assert.equal(app.field('stay|s|' + key).attrs['aria-expanded'], 'false');
 });
 
 // A successful PUT whose receipt has no commit: at most the content identity.
@@ -875,6 +1021,22 @@ test('a delayed read of an edit merged into a receipt-less save cannot replace i
     await app.refresh();
     assert.match(booked(app).attrs.href, /r1_adults=3/);
   }
+});
+
+test('a verified config commit dates a receipt-less save even before its scan arrives', async () => {
+  const app = await connected(original, receiptless(false));
+  await addAdult(app);
+  await app.refresh();
+  assert.ok(app.state.pending);
+  assert.equal(app.state.config.searches[0].adults, 3);
+  app.repo.head = 'later-without-comparison';
+  app.repo.committed = '2026-12-11T13:00:00Z';
+  app.repo.config.searches[0].adults = 4;
+  scanOf(app.repo, 4, '2026-12-11T13:05:00Z');
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 4);
+  assert.match(booked(app).attrs.href, /r1_adults=4/);
+  assert.equal(app.state.pending, null);
 });
 
 test('GitHub ancestry orders configuration commits with inconsistent timestamps', async () => {

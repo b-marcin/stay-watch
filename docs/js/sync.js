@@ -48,6 +48,10 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     if (snapshot.source === "api" && snapshot.committed < state.committed) {
       return "This read predates the last configuration change.";
     }
+    if (pending?.replaced && pending.replaced === snapshot.revision &&
+        (!state.committed || snapshot.committed <= state.committed)) {
+      return "This read predates the settings found when saving.";
+    }
     if (pending?.saved && snapshot.revision !== pending.revision &&
         (!pending.committed || !snapshot.committed || snapshot.committed <= pending.committed)) {
       return "This read predates the saved settings.";
@@ -56,13 +60,21 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
   }
 
   function accept(snapshot) {
-    const {config, revision, latest, settled, history, historyFailed, unavailable, source, scanned} = snapshot;
+    const {config, revision, unavailable, source, scanned} = snapshot;
+    let {latest, settled, history, historyFailed} = snapshot;
     const pending = state.pending;
     if (snapshot.order === "before") throw new Error("This read predates the last one.");
     const stale = snapshot.order === "after" ? null : predates(snapshot);
     if (stale) throw new Error(stale);
     const previous = state.latest ? Date.parse(state.latest.scanned_at) : pending?.previous ?? -Infinity;
-    if (latest && scanned < previous) throw new Error("This read predates the last scan.");
+    if (latest && scanned < previous) {
+      if (source !== "api" || revision === state.revision) throw new Error("This read predates the last scan.");
+      // The settings advanced independently. Retire the old booking links even if the data went backwards.
+      latest = null;
+      settled = false;
+      history = {};
+      historyFailed = false;
+    }
     if (state.latest && !latest && revision === state.revision) {
       throw new Error("This read is missing the last verified scan.");
     }
@@ -75,19 +87,26 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     // A cached Pages deployment must never roll back an API read or a just-saved draft.
     if (source === "pages" && state.revision) {
       if (state.fromApi && revision !== state.revision) throw new Error("Pages is behind GitHub.");
-      if (pending && latest && scanned <= previous) {
+      if (pending && latest && scanned <= previous && revision !== state.revision) {
         throw new Error("Pages is behind the last scan.");
       }
     }
     const waiting = !sampleName && !settled && (config.searches?.length || config.tracked?.length || pending);
     const sameRevision = pending && pending.revision === revision;
+    // A matching API read can supply the commit time omitted from a save receipt.
+    if (sameRevision && source === "api" && !pending.committed && snapshot.committed > pending.previous) {
+      pending.committed = snapshot.committed;
+    }
+    // On a cold Pages load even an incompatible scan dates the deployment we already saw.
+    const baseline = source === "pages" && !latest && Number.isFinite(scanned) ? Math.max(previous, scanned) : previous;
     state.pending = waiting ? (sameRevision ? pending :
-      beginWait("config", revision, previous, snapshot.committed, false)) : null;
+      beginWait("config", revision, baseline, snapshot.committed, false)) : null;
     if (pending?.saved && !sameRevision) {
       state.notice = {kind: "info", text: "The settings changed again. Showing the latest configuration."};
     }
     Object.assign(state, {
       config, revision, latest, history, historyFailed, unavailable,
+      scannedConfig: latest ? snapshot.scannedConfig : null,
       committed: snapshot.committed ?? state.committed, head: source === "api" ? snapshot.head : state.head,
       configError: false, error: snapshot.scanFailed, fromApi: state.fromApi || source === "api"
     });
@@ -105,6 +124,11 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
         onRejected() { if (epoch === generation && connection.token === state.token) markTokenInvalid(); }
       });
       if (epoch !== generation) return;
+      // Pages cannot fetch an older Git blob. Reuse its verified config only for that same revision.
+      if (files.source === "pages" && state.latest?.config_revision &&
+          files.latest?.value?.config_revision === state.latest.config_revision) {
+        files.scannedConfig = {value: state.scannedConfig};
+      }
       const snapshot = await assembleSnapshot(files, sampleName, state.pending);
       if (epoch !== generation || state.editing) return;
       // Different config revisions can share a timestamp. Skip comparisons for scan-only updates.
@@ -158,12 +182,14 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
       if (changed) {
         const previous = state.latest ? Date.parse(state.latest.scanned_at) : state.pending?.previous ?? -Infinity;
         state.pending = beginWait(scope, result.revision, previous, result.committed, result.changed);
+        // A no-op can discover another editor's change without receiving a PUT receipt.
+        if (!result.changed) state.pending.replaced = state.revision;
         const latest = displayableScan(state.config, result.config, state.latest);
         Object.assign(state, {
           latest, history: latest ? state.history : {}, historyFailed: !!latest && state.historyFailed,
           revision: result.revision, committed: result.committed ?? state.committed,
           // Without the new commit's identity, no earlier head can prove it is newer.
-          head: result.changed ? result.head ?? null : state.head,
+          head: result.head ?? null,
           error: false, configError: false, fromApi: !sampleName
         });
       } else {

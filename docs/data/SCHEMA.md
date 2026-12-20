@@ -50,7 +50,7 @@ Each search:
 | `under` | number | Whole PLN. A stay matches only when its price is strictly under this. |
 | `again_cheaper_by` | number | Whole PLN, 0 or more. How much cheaper a stay must be than the last emailed price before it emails again. |
 | `require.recent_low` | boolean | When true, the quote's 30-day lowest must be present and the price must be strictly under it. |
-| `require.discounted` | boolean | When true, the quote must include a pre-discount price. |
+| `require.discounted` | boolean | When true, the price must be strictly below the quoted pre-discount price. |
 | `require.drop_pct` | number or null | Whole percent from 1 to 100, or null. When set, the price must have fallen by at least that percent since the previous scan. |
 
 Each stay:

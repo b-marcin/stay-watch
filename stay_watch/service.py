@@ -31,6 +31,7 @@ from stay_watch.store import (
     history_group,
     last_recorded_price,
     prune_alerts_sent,
+    verify_legacy_history,
 )
 from stay_watch.tracked import remember_tracked
 
@@ -65,6 +66,11 @@ def _tracked(scan: Scan, state: dict, history: dict, previous: dict | None) -> d
     entries = {}
     for trip, result in scan.tracked:
         existing = state["tracked"].get(trip.id)
+        if existing and "added" not in existing and previous:
+            # Older state omitted the start date, but the trip card recorded it.
+            prior = next((row for row in previous.get("tracked", []) if row.get("id") == trip.id), None)
+            if prior and prior.get("added") and prior["added"] != trip.added.isoformat():
+                existing = None
         if existing is None and trip.codes and previous:
             # Only migrate a delimited legacy key when the old snapshot proves
             # which codes owned it. Otherwise start a new tracking period.
@@ -89,6 +95,8 @@ def execute_scan(
     today = now.date()
     previous = store.load_latest()
     history = store.load_history(expected_revision=(previous or {}).get("history_revision"))
+    if previous and not previous.get("history_revision"):
+        verify_legacy_history(history, previous)
     state = store.load_state()
     if state.get("unconfirmed_alerts") or state.get("unconfirmed_notice"):
         print("previous email acceptance uncertain, automatic replay suppressed")

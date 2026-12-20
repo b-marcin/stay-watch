@@ -141,6 +141,17 @@ def test_tracked_low_excludes_prices_seen_before_tracking(tmp_path, mail):
     assert saved(tmp_path).load_latest()["tracked"][0]["lowest_seen"] == 90_000
 
 
+def test_legacy_first_price_does_not_follow_a_restarted_trip(tmp_path, mail):
+    original = trip()
+    scan(tmp_path, 60_000, WatchConfig((), (original,)))
+    store = saved(tmp_path)
+    store.save_state({"tracked": {original.id: {"first_price": 60_000, "last_seen_price": 60_000}}})
+    restarted = replace(original, added=original.added + timedelta(days=1))
+    scan(tmp_path, 90_000, WatchConfig((), (restarted,)), NOW + timedelta(days=1))
+    row = store.load_latest()["tracked"][0]
+    assert row["first_price"] == row["lowest_seen"] == 90_000
+
+
 @pytest.mark.parametrize("terms", [None, "  , "])
 def test_public_commands_require_separate_name_terms(tmp_path, monkeypatch, terms):
     monkeypatch.delenv("HOTEL_NAME_TERMS", raising=False)
@@ -253,6 +264,22 @@ def test_an_uncertain_drop_cannot_supply_the_baseline_for_another_email(tmp_path
     assert saved(tmp_path).load_state()["alerts_sent"]["s"][FOUND.key] == 70_000
 
 
+def test_restoring_a_removed_search_does_not_replay_uncertain_mail(tmp_path, mail):
+    from stay_watch.notify import MailUncertain
+
+    active = WatchConfig((replace(SEARCH, alert=make_alert()),), ())
+    with patch("stay_watch.service.deliver", side_effect=MailUncertain("lost")):
+        with pytest.raises(RecordedFailure):
+            scan(tmp_path, 90_000, active)
+    empty = WatchConfig((), ())
+    scan(tmp_path, None, empty)
+    scan(tmp_path, 90_000, active)
+    assert not mail
+    assert saved(tmp_path).load_state()["unconfirmed_alerts"]["s"][FOUND.key] == 90_000
+    scan(tmp_path, None, empty, NOW + timedelta(days=30))
+    assert not saved(tmp_path).load_state().get("unconfirmed_alerts")
+
+
 def test_a_rejected_message_does_not_turn_published_prices_into_an_outage(tmp_path, monkeypatch):
     from stay_watch.notify import MailError
 
@@ -338,6 +365,29 @@ def test_an_earlier_scan_cannot_append_a_price_before_its_comparison(tmp_path, m
         scan(tmp_path, 80_000, now=NOW - timedelta(hours=1))
     assert store.load_history() == original
     assert not mail
+
+
+@pytest.mark.parametrize("tracked_only", [False, True])
+@pytest.mark.parametrize("damage", ["price", "time"])
+def test_legacy_history_must_agree_with_the_published_quote(tmp_path, mail, tracked_only, damage):
+    config = WatchConfig((), (trip(),)) if tracked_only else WatchConfig((SEARCH,), ())
+    scan(tmp_path, 90_000, config)
+    store = saved(tmp_path)
+    latest = store.load_latest()
+    latest.pop("history_revision")
+    store.save_latest(latest)
+    history = store.load_history()
+    point = history[history_group(2, ())][FOUND.key][-1]
+    if damage == "price":
+        point[1] = 150_000
+    else:
+        point[0] = (NOW + timedelta(hours=1)).isoformat()
+    store.save_history(history)
+    with pytest.raises(StoreError, match="history.json"):
+        scan(tmp_path, 90_000, now=NOW + timedelta(hours=3))
+    assert not mail
+    assert store.load_latest() == latest
+    assert store.load_history() == history
 
 
 def test_history_order_uses_instants_across_the_autumn_clock_change(tmp_path, mail):

@@ -41,6 +41,7 @@ export function mount(window) {
     error: false,
     configError: false,
     latest: null,
+    scannedConfig: null,
     config: emptyConfig(),
     history: {},
     historyFailed: false,
@@ -156,6 +157,7 @@ export function mount(window) {
     state.revision = null;
     state.committed = null;
     state.head = null;
+    state.scannedConfig = null;
     state.history = {};
     state.historyFailed = false;
     state.unavailable = null;
@@ -164,6 +166,9 @@ export function mount(window) {
     state.draft = null;
     state.confirmDelete = null;
     state.active = null;
+    state.open = {};
+    state.openTrip = {};
+    state.showAll = Object.create(null);
     state.compare.clear();
     state.notice = null;
     state.latest = null;
@@ -405,6 +410,8 @@ export function mount(window) {
   });
 
   ghTest.addEventListener("click", async function () {
+    const held = {};
+    state.connection = held;
     var repo = repoInput.value.trim();
     if (!isValidRepo(repo)) {
       repoInput.setAttribute("aria-invalid", "true");
@@ -421,7 +428,6 @@ export function mount(window) {
       return;
     }
     setGhStatus("Testing…", false);
-    var held = state.connection;
     try {
       var res = await fetch(ghFileUrl(repo), { headers: ghHeaders(token, false), cache: "no-store" });
       if (held !== state.connection) return;

@@ -1,9 +1,11 @@
 import json
 from datetime import date
+from http.client import IncompleteRead
 from pathlib import Path
 
 import pytest
 
+from stay_watch.config import WatchConfig
 from stay_watch.model import Catalog, Stay, StayResult
 from stay_watch.profitroom import (
     FixtureClient,
@@ -18,6 +20,7 @@ from stay_watch.profitroom import (
 )
 from stay_watch.rank import rank_search
 from stay_watch.render import describe
+from stay_watch.scan import collect
 from tests.support import make_quote, make_search
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -109,6 +112,22 @@ def test_malformed_translation_does_not_hide_the_fallback_offer_name():
     assert offers[1].name == "Breakfast"
 
 
+@pytest.mark.parametrize("bad_name", ["   ", ["invalid"], {"text": "invalid"}])
+def test_unusable_polish_names_fall_back_to_the_english_translation(bad_name):
+    listing = {"id": 1, "translations": [
+        {"locale": "pl", "messages": [{"fieldName": "name", "value": bad_name}]},
+        {"locale": "en", "messages": [{"fieldName": "name", "value": "Suite"}]},
+    ]}
+    assert parse_offers([listing])[1].name == parse_rooms([listing])[1] == "Suite"
+
+
+def test_numeric_meal_plan_strings_match_the_corresponding_codes():
+    offers = parse_offers([{"id": 1, "attributes": {"mealPlanType": "19"}},
+                           {"id": 2, "attributes": {"mealPlanType": "20"}}])
+    assert offers[1].meal_plan_label == "breakfast"
+    assert offers[2].meal_plan_label == "half board"
+
+
 @pytest.mark.parametrize("parse", [parse_offers, parse_rooms])
 def test_a_fractional_catalog_id_cannot_overwrite_another_listing(parse):
     with pytest.raises(ProfitroomError):
@@ -142,6 +161,7 @@ def test_money_and_names_from_minimal_payloads():
     assert quotes[0].original == 1200
     assert quotes[0].recent_lowest is None
     assert parse_rooms([{"id": 7, "gallery": {"title": "Loft"}, "translations": []}]) == {7: "Loft"}
+    assert parse_rooms([{"id": 7, "gallery": {"title": "   "}}]) == {7: "room 7"}
 
 
 def _item(price=500, rooms=3, profile=9, stay=None):
@@ -319,6 +339,41 @@ def test_client_fetches_a_shared_stay_once():
     second = client.quotes(STAY, 2, ())
     assert first == second == []
     assert len([url for url in calls if "availability" in url]) == 1
+
+
+def test_reusing_a_client_refreshes_prices_and_skip_counts_between_scans():
+    rates = iter([[_item(500), _item(price=None)], [_item(400)]])
+
+    def fetch(url):
+        body = [{"proposals": next(rates)}] if "availability" in url else []
+        return HttpResult(200, json.dumps(body).encode())
+
+    client = ProfitroomClient("examplehotel", fetcher=fetch, sleep=lambda _: None)
+    config = WatchConfig((make_search(window_start=STAY.check_in, window_end=STAY.check_out),), ())
+    for expected, skips in [(50_000, 1), (40_000, 0)]:
+        scan = collect(config, client, STAY.check_in)
+        assert scan.searches[0][1][0].best.price == expected
+        assert client.skipped_proposals == skips
+
+
+def test_a_truncated_response_is_retried_before_parsing():
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if len(calls) == 1:
+            raise IncompleteRead(b"[", 1)
+        return HttpResult(200, b"[]")
+
+    client = ProfitroomClient("examplehotel", fetcher=fetch, sleep=lambda _: None)
+    assert client.quotes(STAY, 2, ()) == []
+    assert len(calls) == 2
+
+
+def test_badly_encoded_feed_is_a_booking_error():
+    client = ProfitroomClient("examplehotel", fetcher=lambda _: HttpResult(200, b'[\xff]'))
+    with pytest.raises(ProfitroomError, match="JSON"):
+        client.quotes(STAY, 2, ())
 
 
 def test_user_agent_is_generic(monkeypatch):

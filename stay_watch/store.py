@@ -167,14 +167,14 @@ def _alert_context(alert: PriceAlert | None) -> list | None:
 def prune_alerts_sent(
     sent: dict, today: date, searches: Sequence[Search] | None, *, keep_muted: bool = False,
 ) -> dict:
-    """A muted search may still need a guard against replaying an uncertain submission."""
+    """Keep uncertain deliveries until check-in, even if a search is muted or removed and restored."""
     sent = flatten_alerts_sent(sent)
     known: dict[str, Search] | None = None
     if searches is not None:
         known = {search.id: search for search in searches}
     kept: dict = {}
     for search_id, stays in sent.items():
-        if known is not None and (search_id not in known or (not keep_muted and known[search_id].alert is None)):
+        if not keep_muted and known is not None and (search_id not in known or known[search_id].alert is None):
             continue
         if not isinstance(stays, dict):
             continue
@@ -429,6 +429,26 @@ def _valid_point(row: object) -> bool:
         and (row[1] is None or (type(row[1]) is int and row[1] >= 0))
         and all(value is None or isinstance(value, str) for value in row[2:])
     )
+
+
+def verify_legacy_history(history: dict, latest: dict) -> None:
+    """Without a file revision, check each available comparison against the published scan."""
+    if not _valid_timestamp(latest.get("scanned_at")):
+        return
+    scanned = datetime.fromisoformat(latest["scanned_at"])
+
+    def check(group, stay):
+        if not isinstance(group, str) or not isinstance(stay.get("key"), str):
+            return
+        rows = history.get(group, {}).get(stay["key"])
+        if rows and (rows[-1][1] != stay.get("price") or datetime.fromisoformat(rows[-1][0]) > scanned):
+            raise StoreError("history.json: last observation disagrees with latest.json")
+
+    for search in latest.get("searches", []):
+        for stay in search.get("stays", []):
+            check(search.get("history_key"), stay)
+    for trip in latest.get("tracked", []):
+        check(trip.get("history_key"), trip)
 
 
 class Store:

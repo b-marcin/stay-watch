@@ -176,13 +176,17 @@ async function lastCommit(fetch, connection, query) {
 
 // Pin all three paths to one Git tree. The time of the last config change
 // distinguishes returning to identical config bytes from the earlier scan.
-async function fromGitHub(fetch, connection) {
+async function fromGitHub(fetch, connection, onRejected) {
   const {repo, token} = connection;
   const head = await lastCommit(fetch, connection, "");
   const ref = encodeURIComponent(head.sha);
   const read = kind => fetchFile(fetch, ghContentsUrl(repo, API_COPY_PATHS[kind]) + "?ref=" + ref, ghRawHeaders(token));
   const [config, latest, history, change] = await Promise.all([
-    read("config"), read("latest").catch(failedScan), read("history").catch(() => null),
+    read("config"), read("latest").catch(failedScan),
+    read("history").catch(error => {
+      if (error.status === 401) onRejected();
+      return null;
+    }),
     lastCommit(fetch, connection, "&path=docs/config.json&sha=" + ref)
   ]);
   if (!config) throw new Error(ghErrorText(404));
@@ -219,7 +223,7 @@ export async function headOrder(fetch, connection, base, head) {
 export async function readFiles({fetch, connection, sampleName, location, useApi, onRejected}) {
   if (useApi) {
     try {
-      return await fromGitHub(fetch, connection);
+      return await fromGitHub(fetch, connection, onRejected);
     } catch (error) {
       if (error.status === 401) onRejected();
     }

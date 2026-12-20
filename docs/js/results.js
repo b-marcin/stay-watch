@@ -208,7 +208,7 @@ export function createResults({
     row.appendChild(el("div", { class: "c-stay", role: "cell" }, [button]));
     row.appendChild(total);
     row.appendChild(night);
-    row.appendChild(el("div", { class: "c-flags", role: "cell" }, [priced ? chipsFor(stay, alertUnder(search)) : null]));
+    row.appendChild(el("div", { class: "c-flags", role: "cell" }, [priced ? chipsFor(stay, search) : null]));
     row.appendChild(action);
 
     row.addEventListener("click", function (event) {
@@ -218,8 +218,8 @@ export function createResults({
     return row;
   }
 
-  function chipsFor(stay, under) {
-    return flagChips(stayFlags(stay, under));
+  function chipsFor(stay, search) {
+    return flagChips(stayFlags(stay, alertUnder(search), search.alert?.require));
   }
 
   function staysCard(search, summary) {

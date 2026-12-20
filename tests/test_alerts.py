@@ -80,6 +80,13 @@ def test_again_cheaper_by_remembers_the_last_emailed_price():
     assert sent[search.id][key] == 1_000
 
 
+def test_discounted_requires_a_real_saving():
+    alert = make_alert(discounted=True)
+    for original in (0, 999, 1_000):
+        assert not qualifies(alert, result(1_000, original=original), None)
+    assert qualifies(alert, result(1_000, original=1_001), None)
+
+
 def test_margin_zero_stays_silent_at_the_same_price_and_emails_one_grosz_lower():
     search = make_search(alert=make_alert(under=2_000, again_cheaper_by=0))
     key = "2026-12-04_2026-12-06"
