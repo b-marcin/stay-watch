@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-21T11:51:13+01:00",
+  "scanned_at": "2026-12-21T22:09:15+01:00",
   "config_revision": "c7c1ffdc2af8a9bdf78cece1e37e0d12df14f918",
   "searches": [
     {
@@ -426,25 +426,6 @@
           "cancel": "non-refundable"
         },
         {
-          "key": "2027-03-05_2027-03-07",
-          "check_in": "2027-03-05",
-          "check_out": "2027-03-07",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 3,
-          "previous_price": 127500,
-          "alert_match": false,
-          "price": 128500,
-          "per_night": 64250,
-          "recent_lowest": 127500,
-          "original": null,
-          "rooms_left": 11,
-          "offer_name": "Oferta bezzwrotna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "non-refundable"
-        },
-        {
           "key": "2027-03-12_2027-03-14",
           "check_in": "2027-03-12",
           "check_out": "2027-03-14",
@@ -597,6 +578,25 @@
           "cancel": "free until 3 days before"
         },
         {
+          "key": "2027-03-05_2027-03-07",
+          "check_in": "2027-03-05",
+          "check_out": "2027-03-07",
+          "nights": 2,
+          "sold_out": false,
+          "offer_count": 3,
+          "previous_price": 128500,
+          "alert_match": false,
+          "price": 160000,
+          "per_night": 80000,
+          "recent_lowest": 152700,
+          "original": null,
+          "rooms_left": 1,
+          "offer_name": "Oferta bezzwrotna",
+          "room_name": "Superior",
+          "meal_plan": "breakfast",
+          "cancel": "non-refundable"
+        },
+        {
           "key": "2027-02-12_2027-02-14",
           "check_in": "2027-02-12",
           "check_out": "2027-02-14",
@@ -740,5 +740,5 @@
       "lowest_seen": 97900
     }
   ],
-  "history_revision": "8d10a59aacda8a4063b5598ef2787e69a552c642e4af8865361d72003bcc09b6"
+  "history_revision": "1035b38171fa2162f20fd01857a81fb8b558cee6980bafdd25912ce81ee20e90"
 }
