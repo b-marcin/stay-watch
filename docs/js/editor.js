@@ -2,12 +2,15 @@ import {
   WEEKDAY_NAME
 } from "./domain.js";
 import {
-  DAY_TOKENS, DAY_SHORT, MAX_DROP_PCT, MAX_PLN, MAX_TOP, sameJson, findById, todayIso,
-  countLabel, derivedName, staysToCheck, orderDays, effectiveConfig, removeSearch, checkDraft
+  DAY_TOKENS, DAY_SHORT, MAX_DROP_PCT, sameJson, findById, todayIso, countLabel, derivedName,
+  staysToCheck, orderDays, effectiveConfig, removeSearch
 } from "./config.js";
+import {
+  MAX_PLN, MAX_TOP, checkDraft
+} from "./draft.js";
 
 export function createEditor({
-  state, nowMs, scanDay, el, closeEditor, saveEditor, renderApp, runEdit
+  state, nowMs, scanDay, el, endEdit, closeEditor, saveEditor, renderApp, runEdit
 }) {
   function setErr(node, message) {
     node.textContent = message || "";
@@ -229,11 +232,7 @@ export function createEditor({
           const fresh = findById(effectiveConfig(c).searches, cfg.id);
           if (!sameJson(cfg, fresh)) throw new Error("Search changed. Reload before deleting it.");
           return removeSearch(c, cfg.id);
-        }, "Delete search", function () {
-          state.editing = null;
-          state.draft = null;
-          state.confirmDelete = null;
-        });
+        }, "Delete search", endEdit);
       });
       var keep = el("button", { type: "button", class: "btn", text: "Keep", "data-focus": "ed|keep" });
       keep.addEventListener("click", function () {

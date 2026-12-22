@@ -1,12 +1,13 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const domain = require('../docs/js/domain.js');
-const config = require('../docs/js/config.js');
+const config = {...require('../docs/js/config.js'), ...require('../docs/js/draft.js')};
+const geometry = require('../docs/js/chart-geometry.js');
 const repository = require('../docs/js/repository.js');
 const harness = require('./dashboard-harness.cjs');
 
 function dashboard(options) {
-  return {...domain, ...config, ...repository, ...(options ? repository.createWriter(options) : {})};
+  return {...domain, ...config, ...geometry, ...repository, ...(options ? repository.createWriter(options) : {})};
 }
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -60,21 +61,21 @@ test('the preview counts long stays and keeps literal four-digit calendar years'
 test('a high allowed alert limit produces a readable number of chart ticks', () => {
   const page = dashboard();
   const series = page.historySeries([['2026-11-11T09:00:00Z', 120000]], '2026-11-11T12:00:00Z');
-  const chart = page.chartGeometry(series, { width: 400, height: 184, threshold: page.MAX_PLN * 100 });
+  const chart = page.chartGeometry(series, { width: 400, height: 184, refs: [{ kind: 'alert', value: page.MAX_PLN * 100 }] });
   assert.ok(chart.yMax >= page.MAX_PLN * 100);
   assert.ok(chart.yTicks.length >= 2 && chart.yTicks.length <= 6, String(chart.yTicks.length));
 });
 
 test('intermediate date ticks use the Warsaw offset in effect on that day', () => {
-  const series = domain.historySeries([['2026-10-21T00:15:00+02:00', 90000]], '2026-10-26T23:15:00+01:00');
-  const chart = domain.chartGeometry(series, {width: 500, height: 184});
+  const series = geometry.historySeries([['2026-10-21T00:15:00+02:00', 90000]], '2026-10-26T23:15:00+01:00');
+  const chart = geometry.chartGeometry(series, {width: 500, height: 184});
   assert.deepEqual(chart.xTicks.map(t => t.label.split(NBSP)[0]), ['21', '23', '25', '26']);
 });
 
 test('a first observation late at night does not project the price into tomorrow', () => {
   const at = '2026-12-17T23:45:00+01:00';
-  const series = domain.historySeries([[at, 90000]], at);
-  const chart = domain.chartGeometry(series, {width: 360, height: 184});
+  const series = geometry.historySeries([[at, 90000]], at);
+  const chart = geometry.chartGeometry(series, {width: 360, height: 184});
   assert.equal(chart.t1, Date.parse(at));
   assert.deepEqual(chart.xTicks.map(t => t.label), ['17' + NBSP + 'Dec']);
   assert.ok(Number.isFinite(chart.dots[0].x));
@@ -347,15 +348,11 @@ test('the card summary reads the alert in plain words', () => {
   );
 });
 
-test('a stay carries the badge from alert_match, or from the price when no match is stored', () => {
-  const page = dashboard();
-  assert.equal(page.isUnder({ price: 99300, alert_match: false }, 1200), false);
-  assert.equal(page.isUnder({ price: 99300 }, 1200), true);
-  assert.equal(page.isUnder({ price: 120000 }, 1200), false);
-  assert.equal(page.isUnder({ price: 99300, alert_match: true }, null), true);
-  assert.equal(page.isUnder({ price: null, sold_out: true, alert_match: true }, 1200), false);
-  assert.ok(page.stayFlags({ price: 99300, alert_match: true }, 1200).some((flag) => flag.kind === 'under'));
-  assert.equal(page.stayFlags({ price: 99300 }).some((flag) => flag.kind === 'under'), false);
+test('only the scanner’s alert_match gives a stay the alert badge', () => {
+  const badge = (fields) => domain.stayFlags({ price: 99300, ...fields }).some((flag) => flag.kind === 'under');
+  assert.equal(badge({ alert_match: true }), true);
+  assert.equal(badge({ alert_match: false }), false);
+  assert.equal(badge({}), false, 'tracked trips carry no match');
 });
 
 test('the summary compares the cheapest stay with the alert limit in grosze', () => {
@@ -506,19 +503,15 @@ test('edits cannot move check-out into the past even when the start date is unch
   assert.ok(config.checkDraft(draft, today).errors.to);
 });
 
-test('legacy prices must satisfy all knowable alert conditions before getting a badge', () => {
-  const alert = {under: 1200, require: {discounted: true, recent_low: true}};
-  const discounted = {check_in: '2026-12-04', price: 99_000, original: 100_000, recent_lowest: 101_000};
-  const ordinary = {...discounted, check_in: '2026-12-05', price: 100_000};
-  const aboveLow = {...discounted, check_in: '2026-12-06', recent_lowest: 97_000};
-  const search = {alert, stays: [ordinary, discounted, aboveLow], top: 1};
+test('flagged stays are listed beyond the top count, whatever the flag', () => {
+  const row = {price: 100_000, alert_match: false, recent_lowest: 90_000};
+  const cheapest = {...row, check_in: '2026-12-04', price: 99_000};
+  const plain = {...row, check_in: '2026-12-05'};
+  const matched = {...row, check_in: '2026-12-06', alert_match: true};
+  const low = {...row, check_in: '2026-12-07', recent_lowest: 101_000};
+  const search = {alert: {under: 1200}, stays: [low, matched, plain, cheapest], top: 1};
   assert.equal(domain.summarize(search).underCount, 1);
-  assert.deepEqual(domain.defaultRows(search), [discounted, ordinary], 'the separate 30-day low flag still counts');
-  alert.require.drop_pct = 1;
-  discounted.previous_price = 110_000; // Last different price, not necessarily the previous scan.
-  assert.equal(domain.summarize(search).underCount, 0);
-  discounted.alert_match = true;
-  assert.equal(domain.summarize(search).underCount, 1);
+  assert.deepEqual(domain.defaultRows(search), [cheapest, matched, low]);
 });
 
 test('the actual GitHub save performs no PUT when the server config is malformed', async () => {

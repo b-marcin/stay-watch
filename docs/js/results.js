@@ -101,6 +101,20 @@ export function createResults({
     return copy;
   }
 
+  /* Book when the slug is known, else copy the dates. */
+  function bookAction(stay, adults) {
+    var url = bookUrl(state.slug, stay, adults);
+    if (!url) return copyButton(stay, adults);
+    return el("a", {
+      class: "btn primary",
+      href: url,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      text: "Book",
+      "aria-label": "Book " + formatStay(stay.check_in, stay.check_out) + " on the booking site"
+    });
+  }
+
   function flagChips(flags) {
     var wrap = el("div", { class: "chips" });
     flags.forEach(function (flag) {
@@ -189,26 +203,12 @@ export function createResults({
 
     var action = el("div", { class: "c-act", role: "cell" });
     action.appendChild(trackButton(search, stay));
-    if (priced) {
-      var url = bookUrl(state.slug, stay, search.adults);
-      if (url) {
-        action.appendChild(el("a", {
-          class: "btn primary",
-          href: url,
-          target: "_blank",
-          rel: "noopener noreferrer",
-          text: "Book",
-          "aria-label": "Book " + formatStay(stay.check_in, stay.check_out) + " on the booking site"
-        }));
-      } else {
-        action.appendChild(copyButton(stay, search.adults));
-      }
-    }
+    if (priced) action.appendChild(bookAction(stay, search.adults));
 
     row.appendChild(el("div", { class: "c-stay", role: "cell" }, [button]));
     row.appendChild(total);
     row.appendChild(night);
-    row.appendChild(el("div", { class: "c-flags", role: "cell" }, [priced ? chipsFor(stay, search) : null]));
+    row.appendChild(el("div", { class: "c-flags", role: "cell" }, [priced ? flagChips(stayFlags(stay)) : null]));
     row.appendChild(action);
 
     row.addEventListener("click", function (event) {
@@ -216,10 +216,6 @@ export function createResults({
       toggleRow(search, stay, row);
     });
     return row;
-  }
-
-  function chipsFor(stay, search) {
-    return flagChips(stayFlags(stay, alertUnder(search), search.alert?.require));
   }
 
   function staysCard(search, summary) {
@@ -451,21 +447,7 @@ export function createResults({
     }
 
     var foot = el("div", { class: "trip-foot" });
-    if (live && isPriced(live)) {
-      var url = bookUrl(state.slug, live, cfg.adults);
-      if (url) {
-        foot.appendChild(el("a", {
-          class: "btn primary",
-          href: url,
-          target: "_blank",
-          rel: "noopener noreferrer",
-          text: "Book",
-          "aria-label": "Book " + title + " on the booking site"
-        }));
-      } else {
-        foot.appendChild(copyButton(live, cfg.adults));
-      }
-    }
+    if (isPriced(live)) foot.appendChild(bookAction(live, cfg.adults));
     var untrack = el("button", { type: "button", class: "btn", text: "Untrack", disabled: !!state.editing, "data-focus": "untrack|" + cfg.id });
     untrack.addEventListener("click", guard(function () {
       runEdit("tracked", function (c) { return removeTracked(c, cfg.id, state.config); }, "Untrack");

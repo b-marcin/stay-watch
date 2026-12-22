@@ -1,6 +1,9 @@
 import {
-  isNumber, formatPln, formatDayMonthTime, alertUnder, historySeries, chartGeometry
+  isNumber, formatPln, formatDayMonthTime, alertUnder
 } from "./domain.js";
+import {
+  historySeries, chartGeometry
+} from "./chart-geometry.js";
 
 export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
   const observers = new Map();

@@ -4,7 +4,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const test = require('node:test');
 const {page, connected, fixture, key, original, response, revision} = require('./dashboard-harness.cjs');
-const {heatTier, isUnder, calendarLayout, calendarMonths} = require('../docs/js/domain.js');
+const {heatTier, stayFlags, calendarLayout, calendarMonths} = require('../docs/js/domain.js');
 const docs = path.resolve(__dirname, '../docs');
 const booked = app => app.nodes().find(n => n.tag === 'a' && n.textContent === 'Book');
 const card = (app, trip) => app.nodes().find(n => n.attrs['data-trip'] === trip.id)?.textContent;
@@ -466,6 +466,80 @@ test('sample settings leave the real connection and booking slug alone', async (
   assert.deepEqual(app.local, originalSettings);
 });
 
+test('a setup link saves the booking slug, produces booking links and leaves only the query in the address bar', async () => {
+  const repo = fixture();
+  const app = page(repo.network, null, 'owner.github.io', '', '2026-12-11T12:00:00Z', '#slug=%20example-hotel%20');
+  await app.ready;
+  assert.equal(app.state.slug, 'example-hotel');
+  assert.equal(app.local['stayWatch.bookingSlug'], 'example-hotel');
+  assert.match(booked(app).attrs.href, /booking\.profitroom\.com\/pl\/example-hotel\//);
+  assert.deepEqual(app.history.calls, [[null, '/watch/?now=2026-12-11T12:00:00Z']]);
+  assert.equal(app.location.hash, '');
+});
+
+test('an invalid setup link keeps the stored booking slug and still clears the hash', async () => {
+  const repo = fixture();
+  const app = page(repo.network, null, 'owner.github.io', '', '2026-12-11T12:00:00Z', '#slug=bad%20slug!');
+  await app.ready;
+  assert.equal(app.state.slug, 'example');
+  assert.equal(app.local['stayWatch.bookingSlug'], 'example');
+  assert.match(booked(app).attrs.href, /booking\.profitroom\.com\/pl\/example\//);
+  assert.equal(app.location.hash, '');
+  assert.equal(app.location.search, '?now=2026-12-11T12:00:00Z');
+  assert.match(app.get('notes').textContent, /slug in that link isn't valid/);
+});
+
+test('a link that changes the stored booking slug says so, and repeating it does not', async () => {
+  const app = page(fixture().network, null, 'owner.github.io', '', '2026-12-11T12:00:00Z', '#slug=example');
+  await app.ready;
+  assert.equal(app.state.notice, null);
+  app.navigate('#slug=another-hotel');
+  assert.match(app.get('notes').textContent, /now use the slug from that link/);
+  app.state.notice = null;
+  app.navigate('#slug=another-hotel');
+  assert.equal(app.state.notice, null);
+});
+
+test('a hash without a booking slug stays in the address bar', async () => {
+  const repo = fixture();
+  const app = page(repo.network, null, 'owner.github.io', '', '2026-12-11T12:00:00Z', '#trips');
+  await app.ready;
+  assert.equal(app.state.slug, 'example');
+  app.navigate('#trips=2');
+  assert.equal(app.state.slug, 'example');
+  assert.equal(app.location.hash, '#trips=2');
+  assert.deepEqual(app.history.calls, []);
+});
+
+test('a setup link opened in an open tab applies without reloading and updates the settings popover', async () => {
+  const repo = fixture();
+  const app = page(repo.network);
+  await app.ready;
+  const reads = repo.reads.length;
+  app.get('gear').dispatch();
+  app.get('slugClear').dispatch();
+  app.get('gear').dispatch();
+  assert.equal(app.get('slugClear').hidden, true);
+  app.navigate('#slug=example-hotel');
+  assert.equal(app.state.slug, 'example-hotel');
+  assert.equal(app.local['stayWatch.bookingSlug'], 'example-hotel');
+  assert.equal(app.get('slug').value, 'example-hotel');
+  assert.equal(app.get('slugClear').hidden, false);
+  assert.match(booked(app).attrs.href, /\/pl\/example-hotel\//);
+  assert.equal(app.location.hash, '');
+  assert.equal(repo.reads.length, reads);
+});
+
+test('a setup link in sample mode applies to this page view only', async () => {
+  const app = page(async file => response(fs.readFileSync(path.join(docs, file), 'utf8')), 'live',
+                   'owner.github.io', '', '2026-12-11T12:00:00Z', '#slug=example-hotel');
+  await app.ready;
+  assert.equal(app.state.slug, 'example-hotel');
+  assert.equal(app.local['stayWatch.bookingSlug'], 'example');
+  assert.equal(app.location.search, '?now=2026-12-11T12:00:00Z&sample=live');
+  assert.equal(app.location.hash, '');
+});
+
 test('testing the connected token updates editing controls after rejection and recovery', async () => {
   const repo = fixture();
   let rejected = false;
@@ -862,22 +936,17 @@ test('switching repositories discards a late response from the previous connecti
 test('a price below the amount can still fail an additional alert filter', () => {
   const stay = {price: 60000, alert_match: false};
   assert.equal(heatTier(stay, 120000, 1200), 'under');
-  assert.equal(isUnder(stay, 1200), false);
+  assert.deepEqual(stayFlags(stay), []);
 });
 
-test('a legacy stay under the limit is not marked as discounted without a higher original price', async () => {
+test('a scan without the scanner’s alert verdict is not shown', async () => {
   const repo = fixture();
-  const alert = {under: 1200, require: {discounted: true}};
-  repo.config.searches[0].alert = repo.snapshot.searches[0].alert = alert;
-  repo.snapshot.config_revision = revision(repo.config);
   delete repo.snapshot.searches[0].stays[0].alert_match;
   const app = page(repo.network);
   await app.ready;
-  assert.ok(booked(app));
-  assert.equal(app.nodes().some(n => n.className === 'chip under'), false);
-  repo.snapshot.searches[0].stays[0].original = 90_001;
-  await app.refresh();
-  assert.ok(app.nodes().some(n => n.className === 'chip under'));
+  assert.equal(app.state.latest, null);
+  assert.equal(app.state.error, true);
+  assert.equal(booked(app), undefined);
 });
 
 test('the compact search picker and tabs share a selection and lock while editing', async () => {

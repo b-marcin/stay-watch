@@ -1,14 +1,15 @@
 import {
-  DASH, isNumber, isoOffsetMinutes, formatDayMonthTime, freshness, summarize, heatReference,
-  isValidSlug
+  DASH, isNumber, isoOffsetMinutes, formatDayMonthTime, freshness, summarize, heatReference
 } from "./domain.js";
 import {
   clone, findById, todayIso, scanDayOf, searchName, emptyConfig, alertSummary, effectiveConfig,
-  newSearchId, defaultSearch, insertSearch, draftFromSearch, checkDraft, applyDraft
+  newSearchId, defaultSearch, insertSearch
 } from "./config.js";
 import {
-  repoFromLocation, isValidRepo, isFineGrainedToken, maskToken, ghErrorText, ghFileUrl,
-  ghHeaders
+  draftFromSearch, checkDraft, applyDraft
+} from "./draft.js";
+import {
+  isValidRepo
 } from "./repository.js";
 import {
   pendingText, createSync
@@ -20,16 +21,13 @@ import {
   createEditor
 } from "./editor.js";
 import { createComparison } from "./comparison.js";
+import { createSettings } from "./settings.js";
+import { createTooltip } from "./tooltip.js";
 
 export function mount(window) {
   const {document, navigator} = window;
-  const fetch = window.fetch.bind(window);
   var SVG_NS = "http://www.w3.org/2000/svg";
-  var SLUG_KEY = "stayWatch.bookingSlug";
-  var TOKEN_KEY = "stayWatch.githubToken";
-  var REPO_KEY = "stayWatch.githubRepo";
   var CONNECT_HINT = "Connect GitHub to edit";
-  var TOKEN_REJECTED = ghErrorText(401) + " Connect again with a new token.";
   var params = new URLSearchParams(window.location.search);
   var sampleName = params.get("sample");
   if (sampleName !== null && !/^[a-z0-9-]{1,40}$/.test(sampleName)) sampleName = null;
@@ -53,6 +51,7 @@ export function mount(window) {
     connection: {},
     creating: null,
     unavailable: null,
+    fromApi: false,
     revision: null,
     committed: null,
     head: null,
@@ -65,10 +64,7 @@ export function mount(window) {
     confirmDelete: null,
     busy: false,
     notice: null,
-    pending: null,
-    popHint: "",
-    ghStatus: "",
-    ghStatusError: false
+    pending: null
   };
   function $(id) { return document.getElementById(id); }
 
@@ -116,33 +112,9 @@ export function mount(window) {
     return null;
   }
 
-  /* Storage: every access wrapped; a blocked store reads as empty. */
-  function storeGet(key) {
-    if (sampleName) return "";
-    try {
-      return window.localStorage.getItem(key) || "";
-    } catch (e) {
-      return "";
-    }
-  }
-
-  function storeSet(key, value) {
-    if (sampleName) return;
-    try {
-      if (value) window.localStorage.setItem(key, value);
-      else window.localStorage.removeItem(key);
-    } catch (e) {
-      /* Storage blocked: the value still works for this page view. */
-    }
-  }
-
-  function isConnected() {
-    return !!state.token;
-  }
-
   /* API reads run only while connected to a valid repo, not in sample mode, and not after GitHub rejected the token. */
   function apiReady() {
-    return !sampleName && isConnected() && isValidRepo(state.repo) && !state.tokenInvalid;
+    return !sampleName && !!state.token && isValidRepo(state.repo) && !state.tokenInvalid;
   }
 
   function reloadConnection() {
@@ -151,7 +123,7 @@ export function mount(window) {
       renderApp();
       return;
     }
-    state.creating = null;
+    endEdit();
     state.fromApi = false;
     state.config = emptyConfig();
     state.revision = null;
@@ -162,9 +134,6 @@ export function mount(window) {
     state.historyFailed = false;
     state.unavailable = null;
     state.pending = null;
-    state.editing = null;
-    state.draft = null;
-    state.confirmDelete = null;
     state.active = null;
     state.open = {};
     state.openTrip = {};
@@ -173,14 +142,6 @@ export function mount(window) {
     state.notice = null;
     state.latest = null;
     return load();
-  }
-
-  /* A 401 from GitHub: the stored token is not accepted. Shown in the settings popover; reads go to Pages until it
-     is connected again or a Test passes. */
-  function markTokenInvalid() {
-    state.tokenInvalid = true;
-    refreshGhFields();
-    setGhStatus(TOKEN_REJECTED, true);
   }
 
   /* Edit controls: when GitHub is not connected, the click opens the settings popover instead. */
@@ -203,54 +164,6 @@ export function mount(window) {
     };
   }
 
-  /* Tooltip */
-  var tipEl = $("tip");
-  var tipMain = $("tipMain");
-  var tipSub = $("tipSub");
-
-  function showTip(rect, main, sub) {
-    tipMain.textContent = main || "";
-    tipSub.textContent = sub || "";
-    tipEl.hidden = false;
-    var w = tipEl.offsetWidth;
-    var h = tipEl.offsetHeight;
-    var cx = (rect.left + rect.right) / 2;
-    var top = rect.top - h - 8;
-    if (top < 8) top = rect.bottom + 8;
-    var left = Math.min(Math.max(8, cx - w / 2), window.innerWidth - w - 8);
-    tipEl.style.left = left + "px";
-    tipEl.style.top = top + "px";
-  }
-
-  function hideTip() {
-    tipEl.hidden = true;
-  }
-
-  function tipTarget(node) {
-    return node && node.closest ? node.closest("[data-tip]") : null;
-  }
-
-  document.addEventListener("pointerover", function (event) {
-    if (event.pointerType && event.pointerType !== "mouse") return;
-    var target = tipTarget(event.target);
-    if (target) showTip(target.getBoundingClientRect(), target.getAttribute("data-tip"), "");
-  });
-  document.addEventListener("pointerout", function (event) {
-    var target = tipTarget(event.target);
-    if (target && !target.contains(event.relatedTarget)) hideTip();
-  });
-  document.addEventListener("pointerdown", function (event) {
-    var target = tipTarget(event.target);
-    if (target && event.pointerType === "touch") showTip(target.getBoundingClientRect(), target.getAttribute("data-tip"), "");
-    else if (!target) hideTip();
-  }, true);
-  document.addEventListener("focusin", function (event) {
-    var target = tipTarget(event.target);
-    if (target && event.target.matches(":focus-visible")) showTip(target.getBoundingClientRect(), target.getAttribute("data-tip"), "");
-  });
-  document.addEventListener("focusout", hideTip);
-  window.addEventListener("scroll", hideTip, { passive: true });
-
   /* Pill */
   function updatePill() {
     var pill = $("fresh");
@@ -268,209 +181,6 @@ export function mount(window) {
     pill.setAttribute("data-tip", tip);
   }
 
-  /* Settings popover: booking slug and GitHub connection */
-  var gear = $("gear");
-  var pop = $("pop");
-  var popHint = $("popHint");
-  var slugInput = $("slug");
-  var slugClear = $("slugClear");
-  var repoInput = $("repo");
-  var tokenInput = $("token");
-  var tokenOn = $("tokenOn");
-  var tokenOff = $("tokenOff");
-  var tokenMask = $("tokenMask");
-  var ghTest = $("ghTest");
-  var ghSave = $("ghSave");
-  var ghDisconnect = $("ghDisconnect");
-  var ghStatusEl = $("ghStatus");
-
-  function setGhStatus(text, isError) {
-    state.ghStatus = text || "";
-    state.ghStatusError = !!isError;
-    ghStatusEl.hidden = !state.ghStatus;
-    ghStatusEl.textContent = state.ghStatus;
-    ghStatusEl.className = "form-status" + (isError ? " error" : "");
-  }
-
-  function refreshGhFields() {
-    var on = isConnected();
-    tokenOn.hidden = !on;
-    tokenOff.hidden = on && !state.tokenInvalid;
-    tokenMask.textContent = maskToken(state.token) + (state.tokenInvalid ? " · rejected by GitHub" : "");
-    ghSave.textContent = on ? "Save" : "Connect";
-  }
-
-  function openPop(hint) {
-    pop.hidden = false;
-    gear.setAttribute("aria-expanded", "true");
-    state.popHint = hint || "";
-    popHint.hidden = !state.popHint;
-    popHint.textContent = state.popHint;
-    slugInput.value = state.slug;
-    slugInput.removeAttribute("aria-invalid");
-    slugClear.hidden = !state.slug;
-    repoInput.value = state.repo;
-    repoInput.removeAttribute("aria-invalid");
-    tokenInput.value = "";
-    tokenInput.removeAttribute("aria-invalid");
-    refreshGhFields();
-    if (state.tokenInvalid) setGhStatus(TOKEN_REJECTED, true);
-    else setGhStatus("", false);
-    if (hint && (!isConnected() || state.tokenInvalid)) tokenInput.focus();
-    else slugInput.focus();
-  }
-
-  function closePop(returnFocus) {
-    pop.hidden = true;
-    gear.setAttribute("aria-expanded", "false");
-    if (returnFocus) gear.focus();
-  }
-
-  function saveSlug(value) {
-    state.slug = value;
-    if (value) storeSet(SLUG_KEY, value);
-    else storeSet(SLUG_KEY, "");
-  }
-
-  function readSlug() {
-    var value = storeGet(SLUG_KEY);
-    return isValidSlug(value) ? value : "";
-  }
-
-  function saveFromPop() {
-    var value = slugInput.value.trim();
-    if (!isValidSlug(value)) {
-      slugInput.setAttribute("aria-invalid", "true");
-      slugInput.focus();
-      return;
-    }
-    saveSlug(value);
-    closePop(true);
-    renderApp();
-  }
-
-  function clearFromPop() {
-    saveSlug("");
-    closePop(true);
-    renderApp();
-  }
-
-  gear.addEventListener("click", function (event) {
-    event.stopPropagation();
-    if (pop.hidden) openPop("");
-    else closePop(false);
-  });
-  $("slugSave").addEventListener("click", saveFromPop);
-  slugClear.addEventListener("click", clearFromPop);
-  slugInput.addEventListener("keydown", function (event) {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      saveFromPop();
-    }
-  });
-
-  ghSave.addEventListener("click", function () {
-    var repo = repoInput.value.trim();
-    if (!isValidRepo(repo)) {
-      repoInput.setAttribute("aria-invalid", "true");
-      repoInput.focus();
-      setGhStatus("Use owner/repo.", true);
-      return;
-    }
-    repoInput.removeAttribute("aria-invalid");
-    var changed = !isConnected() || repo !== state.repo;
-    const replacing = state.tokenInvalid;
-    if (!isConnected() || replacing) {
-      var typed = tokenInput.value.trim();
-      if (!isFineGrainedToken(typed)) {
-        tokenInput.setAttribute("aria-invalid", "true");
-        tokenInput.focus();
-        setGhStatus("Use a fine-grained token that starts with github_pat_.", true);
-        return;
-      }
-      state.token = typed;
-      state.tokenInvalid = false;
-      storeSet(TOKEN_KEY, typed);
-      tokenInput.value = "";
-    }
-    state.repo = repo;
-    storeSet(REPO_KEY, repo);
-    refreshGhFields();
-    setGhStatus("Saved.", false);
-    if (changed) return reloadConnection();
-    if (replacing) {
-      state.connection = {};
-      if (state.editing) renderApp();
-      else return load();
-    }
-  });
-
-  $("ghForm").addEventListener("submit", function (event) {
-    event.preventDefault();
-  });
-
-  ghTest.addEventListener("click", async function () {
-    const held = {};
-    state.connection = held;
-    var repo = repoInput.value.trim();
-    if (!isValidRepo(repo)) {
-      repoInput.setAttribute("aria-invalid", "true");
-      setGhStatus("Use owner/repo.", true);
-      return;
-    }
-    var token = tokenOff.hidden ? state.token : tokenInput.value.trim() || state.token;
-    if (!isFineGrainedToken(token)) {
-      setGhStatus("Add a fine-grained token first.", true);
-      return;
-    }
-    if (sampleName) {
-      setGhStatus("Sample mode: no request sent.", false);
-      return;
-    }
-    setGhStatus("Testing…", false);
-    try {
-      var res = await fetch(ghFileUrl(repo), { headers: ghHeaders(token, false), cache: "no-store" });
-      if (held !== state.connection) return;
-      if (res.ok) {
-        const restored = token === state.token && state.tokenInvalid;
-        if (restored) state.tokenInvalid = false;
-        refreshGhFields();
-        setGhStatus("Connected. config.json is readable.", false);
-        if (restored) {
-          renderApp();
-          return refresh();
-        }
-      } else if (res.status === 401 && token === state.token) {
-        markTokenInvalid();
-        renderApp();
-      } else {
-        setGhStatus(ghErrorText(res.status), true);
-      }
-    } catch (e) {
-      if (held === state.connection) setGhStatus("Couldn't reach GitHub.", true);
-    }
-  });
-
-  ghDisconnect.addEventListener("click", function () {
-    state.token = "";
-    state.tokenInvalid = false;
-    storeSet(TOKEN_KEY, "");
-    refreshGhFields();
-    setGhStatus("Disconnected.", false);
-    reloadConnection();
-  });
-
-  document.addEventListener("pointerdown", function (event) {
-    if (pop.hidden) return;
-    if (pop.contains(event.target) || gear.contains(event.target)) return;
-    closePop(false);
-  }, true);
-  document.addEventListener("keydown", function (event) {
-    if (event.key !== "Escape") return;
-    hideTip();
-    if (!pop.hidden) closePop(true);
-  });
-
   /* focusKey is the editor control that takes focus: the name field unless the caller names another. */
   function openEditor(id, focusKey) {
     if (state.busy || (state.editing && state.editing !== id)) return;
@@ -485,12 +195,16 @@ export function mount(window) {
     if (first) first.focus();
   }
 
-  function closeEditor() {
-    if (state.busy) return;
+  function endEdit() {
     state.creating = null;
     state.editing = null;
     state.draft = null;
     state.confirmDelete = null;
+  }
+
+  function closeEditor() {
+    if (state.busy) return;
+    endEdit();
     renderApp();
   }
 
@@ -507,12 +221,7 @@ export function mount(window) {
     const creating = state.creating;
     return runEdit("search|" + id, function (c) {
       return applyDraft(c, id, snapshot, creating);
-    }, creating ? "Add search" : "Edit search", function () {
-      state.creating = null;
-      state.editing = null;
-      state.draft = null;
-      state.confirmDelete = null;
-    });
+    }, creating ? "Add search" : "Edit search", endEdit);
   }
 
   function addSearchFlow() {
@@ -669,9 +378,7 @@ export function mount(window) {
   function renderApp() {
     renderedDay = todayIso(nowMs());
     disconnectObservers();
-    ghSave.disabled = state.busy;
-    ghDisconnect.disabled = state.busy;
-    gear.classList.toggle("has-slug", !!state.slug);
+    syncControls();
     var focusKey = document.activeElement && document.activeElement.getAttribute ? document.activeElement.getAttribute("data-focus") : null;
     renderBanner();
     renderNotes();
@@ -740,6 +447,11 @@ export function mount(window) {
     }
   }
 
+  const { showTip, hideTip } = createTooltip(window);
+  const { openPop, markTokenInvalid, restore, syncControls } = createSettings({
+    window, state, sampleName, hideTip, renderApp, reloadConnection,
+    load: () => load(), refresh: () => refresh()
+  });
   const { load, runEdit, refresh } = createSync({
     window, state, sampleName, renderApp, apiReady, markTokenInvalid, requireConnected
   });
@@ -749,17 +461,9 @@ export function mount(window) {
   });
   const comparePanel = createComparison({ state, el });
   const editorPanel = createEditor({
-    state, nowMs, scanDay, el, closeEditor, saveEditor, renderApp, runEdit
+    state, nowMs, scanDay, el, endEdit, closeEditor, saveEditor, renderApp, runEdit
   });
-  state.slug = readSlug();
-  state.token = (function () {
-    var v = storeGet(TOKEN_KEY);
-    return isFineGrainedToken(v) ? v : "";
-  })();
-  state.repo = (function () {
-    var v = storeGet(REPO_KEY);
-    return isValidRepo(v) ? v : repoFromLocation(window.location.hostname, window.location.pathname);
-  })();
+  restore();
   window.setInterval(function () {
     if (!sampleName && renderedDay !== todayIso(nowMs())) renderApp();
     else updatePill();

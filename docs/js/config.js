@@ -3,13 +3,10 @@ import {
 } from "./domain.js";
 
 export const DAY_TOKENS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-export const DAY_JS = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+const DAY_JS = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
 export const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-export const ALERT_AGAIN_DEFAULT = 50;
 export const MAX_DROP_PCT = 100;
-export const ADD_DAYS = 60;
-export const MAX_PLN = 1000000;
-export const MAX_TOP = 50;
+const ADD_DAYS = 60;
 export function hasOwn(obj, key) {
   return Object.prototype.hasOwnProperty.call(obj, key);
 }
@@ -27,7 +24,7 @@ export function findById(list, id) {
   return found.length ? found[0] : null;
 }
 
-export function isoFromTime(t) {
+function isoFromTime(t) {
   return new Date(t).toISOString().slice(0, 10);
 }
 
@@ -80,7 +77,7 @@ export function scanDayOf(scannedAt, nowMs) {
   return p.year + "-" + pad2(p.month + 1) + "-" + pad2(p.day);
 }
 
-export function monthDay(t, withYear) {
+function monthDay(t, withYear) {
   var d = new Date(t);
   return d.getUTCDate() + " " + MONTH_SHORT[d.getUTCMonth()] + (withYear ? " " + d.getUTCFullYear() : "");
 }
@@ -146,14 +143,6 @@ export function orderDays(list) {
   return DAY_TOKENS.filter(function (tok) { return !!set[tok]; });
 }
 
-/* Whole number text from an input: "12" -> 12, anything else -> null. */
-export function parseWhole(text, min, max) {
-  var s = String(text === null || text === undefined ? "" : text).trim();
-  if (!/^\d+$/.test(s)) return null;
-  var n = parseInt(s, 10);
-  return n >= min && n <= max ? n : null;
-}
-
 export function emptyConfig() {
   return { version: 2, searches: [], tracked: [] };
 }
@@ -174,7 +163,7 @@ export function configDate(value) {
   return parseIsoDay(value) !== null;
 }
 
-export function configOptions(raw) {
+function configOptions(raw) {
   if (!["adults", "nights"].every(function (key) { return !hasOwn(raw, key) || configInteger(raw[key]); })) return false;
   if (hasOwn(raw, "top") && raw.top !== null && !configInteger(raw.top)) return false;
   if (!["codes", "offers", "rooms"].every(function (key) { return !hasOwn(raw, key) || configTexts(raw[key]); })) return false;
@@ -225,7 +214,7 @@ export function readConfig(raw) {
   return searchesValid && trackedValid ? clone(raw) : null;
 }
 
-export function effectiveDefaults(defaults) {
+function effectiveDefaults(defaults) {
   var out = { adults: 2, nights: 2, must_include: ["sat"], top: 3, codes: [], offers: [], rooms: [] };
   Object.keys(out).forEach(function (key) { if (defaults && hasOwn(defaults, key)) out[key] = defaults[key]; });
   out.must_include = orderDays(out.must_include.map(function (day) { return day.trim().toLowerCase(); }));
@@ -273,7 +262,7 @@ export function effectiveSearch(search, defaults) {
   return out;
 }
 
-export function effectiveTracked(trip) {
+function effectiveTracked(trip) {
   var out = Object.assign({}, trip);
   out.codes = (trip.codes || []).map(function (code) { return code.trim(); });
   out.id = trackedId(trip.check_in, trip.check_out, trip.adults, out.codes);
@@ -289,12 +278,12 @@ export function effectiveConfig(config) {
 }
 
 // Delimiters in older IDs were ambiguous. Keep the unambiguous single-code form.
-export function legacyTrackedId(trip) {
+function legacyTrackedId(trip) {
   const {check_in, check_out, adults, codes} = effectiveTracked(trip);
   return check_in + "_" + check_out + "_a" + adults + (codes.length ? "_c" + codes.join("-") : "");
 }
 
-export function trackedId(checkIn, checkOut, adults, codes = []) {
+function trackedId(checkIn, checkOut, adults, codes = []) {
   const base = checkIn + "_" + checkOut + "_a" + adults;
   if (!codes.length) return base;
   if (codes.length === 1 && !codes[0].includes("-")) return base + "_c" + codes[0];
@@ -366,113 +355,6 @@ export function removeTracked(config, id, shown) {
   return next;
 }
 
-/* Editor draft of an alert block. Text holds what the user sees; flags are booleans. An empty under means no email.
-   A new alert opens with the default again-limit. */
-export function draftFromAlert(alert) {
-  var a = effectiveAlert(alert);
-  if (!a) {
-    return { under: "", again: String(ALERT_AGAIN_DEFAULT), recentLow: false, discounted: false, dropOn: false, dropPct: "" };
-  }
-  return {
-    under: String(a.under),
-    again: String(a.again_cheaper_by),
-    recentLow: a.require.recent_low,
-    discounted: a.require.discounted,
-    dropOn: a.require.drop_pct !== null,
-    dropPct: a.require.drop_pct === null ? "" : String(a.require.drop_pct)
-  };
-}
-
-/* Raw alert for a draft whose alert block changed; raw is the fresh alert. Only fields the user changed are written,
-   so untouched values and unknown keys keep their raw form. A new alert writes every field. An empty price writes
-   no alert (null). Callers only pass a draft that passed checkDraft. */
-export function alertFromDraft(d, raw) {
-  var a = d.alert;
-  if (a.under.trim() === "") return null;
-  var was = d.original ? d.original.alert : null;
-  var fresh = !configObject(raw);
-  var out = fresh ? {} : Object.assign({}, raw);
-  function moved(key) { return fresh || !was || !sameJson(a[key], was[key]); }
-  if (moved("under")) out.under = parseWhole(a.under, 1, MAX_PLN);
-  if (moved("again")) out.again_cheaper_by = parseWhole(a.again, 0, MAX_PLN);
-  if (moved("recentLow") || moved("discounted") || moved("dropOn") || moved("dropPct")) {
-    var req = fresh || !configObject(raw.require) ? {} : Object.assign({}, raw.require);
-    if (moved("recentLow")) req.recent_low = a.recentLow;
-    if (moved("discounted")) req.discounted = a.discounted;
-    if (moved("dropOn") || moved("dropPct")) req.drop_pct = a.dropOn ? parseWhole(a.dropPct, 1, MAX_DROP_PCT) : null;
-    out.require = req;
-  }
-  return out;
-}
-
-/* The draft owns effective input values and an opening baseline. Unchanged fields keep the fresh raw value. */
-export function draftFromSearch(search, defaults) {
-  var s = effectiveSearch(search || {}, defaults);
-  var draft = {
-    name: s.name || "",
-    from: s.from || "",
-    to: s.to || "",
-    nights: s.nights,
-    adults: s.adults,
-    mustInclude: s.must_include,
-    topAll: s.top === null,
-    top: String(s.top === null ? 3 : s.top),
-    alert: draftFromAlert(s.alert)
-  };
-  draft.original = clone(draft);
-  return draft;
-}
-
-export function draftChanged(draft, key) {
-  return !draft.original || !sameJson(draft[key], draft.original[key]);
-}
-
-/* Inline checks for a draft. Messages per field, empty when fine. A field the user has not changed is never
-   rejected, so a stored value above the editor's limit still saves with the rest of the search. */
-export function checkDraft(d, today) {
-  var errors = {};
-  var f = parseIsoDay(d.from);
-  var t = parseIsoDay(d.to);
-  var now = parseIsoDay(today);
-  if (!configDate(d.from)) errors.from = "Pick a date.";
-  else if (now !== null && f < now && draftChanged(d, "from")) errors.from = "From can't be in the past.";
-  if (!configDate(d.to)) errors.to = "Pick a date.";
-  else if (f !== null && t <= f) errors.to = "To must be after from.";
-  else if (now !== null && t < now && draftChanged(d, "to")) errors.to = "To can't be in the past.";
-  if (!d.topAll && (draftChanged(d, "top") || draftChanged(d, "topAll")) && parseWhole(d.top, 1, MAX_TOP) === null) {
-    errors.top = "Enter 1 to " + MAX_TOP + ".";
-  }
-  var a = d.alert;
-  var was = d.original ? d.original.alert : null;
-  function moved(key) { return !was || !sameJson(a[key], was[key]); }
-  if (d.invalidUnder) errors.alertUnder = "Whole złoty above 0.";
-  else if (a.under.trim() !== "") {
-    if (moved("under") && parseWhole(a.under, 1, MAX_PLN) === null) errors.alertUnder = "Whole złoty above 0.";
-    if (moved("again") && parseWhole(a.again, 0, MAX_PLN) === null) errors.alertAgain = "Whole złoty, 0 or more.";
-    if (a.dropOn && (moved("dropOn") || moved("dropPct")) && parseWhole(a.dropPct, 1, MAX_DROP_PCT) === null) {
-      errors.alertDrop = "Whole percent, 1 to " + MAX_DROP_PCT + ".";
-    }
-  }
-  return { errors: errors, valid: Object.keys(errors).length === 0 };
-}
-
-/* The config search that a valid draft becomes. base is the fresh search, so keys the page does not edit survive. */
-export function searchFromDraft(d, id, base) {
-  var out = Object.assign({}, base || {});
-  var name = String(d.name || "").trim();
-  out.id = id;
-  if (draftChanged(d, "name")) out.name = name ? name : null;
-  ["from", "to", "nights", "adults"].forEach(function (key) { if (draftChanged(d, key)) out[key] = d[key]; });
-  if (draftChanged(d, "mustInclude")) out.must_include = orderDays(d.mustInclude);
-  if (draftChanged(d, "topAll") || draftChanged(d, "top")) out.top = d.topAll ? null : parseWhole(d.top, 1, MAX_TOP);
-  if (draftChanged(d, "alert")) {
-    var alert = alertFromDraft(d, out.alert);
-    if (alert) out.alert = alert;
-    else delete out.alert;
-  }
-  return out;
-}
-
 /* Change since tracked: price now minus first_price. Null when either side is missing. */
 export function trackedChange(trip) {
   if (!trip || !isNumber(trip.price) || !isNumber(trip.first_price) || trip.first_price < 0) return null;
@@ -482,7 +364,7 @@ export function trackedChange(trip) {
 }
 
 /* Lower is good: a fall is green; a rise is red only when it is at least 1%, so a tiny move reads neutral. */
-export function changeTone(change, pct) {
+function changeTone(change, pct) {
   if (change < 0) return "good";
   if (change > 0 && Math.abs(pct) >= 1) return "bad";
   return "none";
@@ -494,49 +376,10 @@ export function encodeConfig(config) {
   return JSON.stringify(config, null, 2) + "\n";
 }
 
-// Compare effective opening values, then patch the fresh raw document. A parent
-// disappearing is a conflict even when the edited child has a default value.
-function conflict(field) {
+/* A field that moved in two places at once. The save stops, so nobody's change is lost. */
+export function conflict(field) {
   const message = field === "Stay" ? "Reload before tracking." : "Your draft is still open. Reload to review the saved version.";
   throw new Error(field + " changed elsewhere. " + message);
-}
-
-function mergeFields(before, draft, current, fields) {
-  for (const field of fields) {
-    const keys = field.split("+");
-    const values = obj => keys.map(k => obj[k]);
-    if (!sameJson(values(before), values(draft)) && !sameJson(values(before), values(current))
-        && !sameJson(values(draft), values(current))) conflict(keys[0]);
-  }
-}
-
-export function applyDraft(config, id, draft, creating) {
-  const saved = findById(config.searches, id);
-  if (creating ? saved : !saved) conflict("Search");
-  const base = creating || saved;
-  const before = draft.original;
-  const current = draftFromSearch(base, config.defaults);
-  // Disabled inputs retain text. Ignore it both for unchanged options and
-  // when another editor independently turned the same option off.
-  if (draft.topAll && (before.topAll || current.topAll)) {
-    draft = {...draft, top: before.topAll ? before.top : current.top};
-  }
-  if (!before.alert.under && !draft.alert.under) {
-    draft = {...draft, alert: before.alert};
-  } else if (!draft.alert.dropOn && (!before.alert.dropOn || !current.alert.dropOn)) {
-    const dropPct = before.alert.dropOn ? current.alert.dropPct : before.alert.dropPct;
-    draft = {...draft, alert: {...draft.alert, dropPct}};
-  }
-  mergeFields(before, draft, current, ["name", "from", "to", "adults", "nights", "mustInclude", "top+topAll"]);
-  if (draftChanged(draft, "alert")) {
-    const enabled = a => !!a.under.trim();
-    if (enabled(before.alert) !== enabled(current.alert)) conflict("Alert");
-    if (!enabled(draft.alert) && !sameJson(before.alert, current.alert)) conflict("Alert");
-    mergeFields(before.alert, draft.alert, current.alert,
-      ["under", "again", "recentLow", "discounted", "dropOn+dropPct"]);
-  }
-  const next = searchFromDraft(draft, id, base);
-  return creating ? insertSearch(config, next) : replaceSearch(config, next);
 }
 
 export function assertSameStayContext(shown, fresh) {
