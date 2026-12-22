@@ -16,7 +16,7 @@ A search name is optional. Leave it null and the scan names the search from its 
 
 `docs/config.json` is version 2. A search can set `alert`. `under` is the whole-stay price in whole PLN, and a stay is emailed only when its price is strictly under that. `again_cheaper_by` (whole PLN, default 0) is how much cheaper that same stay must be before it is emailed again. `require.recent_low`, `require.discounted`, and `require.drop_pct` are optional extra filters. They never cause a stay at or above `under` to be emailed. Leave `alert` null, or omit it, and that search sends no mail. The scanner remembers the last emailed price in `alerts_sent` as `{search id: {stay key: price in grosze}}`.
 
-The calendar's **Below limit** colour compares only the price. **Alert match** also checks every required filter. The scanner can retry an earlier failed delivery even when the latest scan has no new drop.
+The calendar runs from green (good deal) through yellow and orange to red (expensive). Green means below your limit, or within 10% of the cheapest stay when no limit is set. The colour compares only the price. **Alert match** also checks every required filter. The scanner can retry an earlier failed delivery even when the latest scan has no new drop.
 
 Tracking records a stay's first price and lowest observed price since tracking began. Tracked trips do not send email. If you use promo codes, reapply them on the booking site and verify the total before booking. Booking links carry dates and occupancy only.
 

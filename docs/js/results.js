@@ -1,7 +1,7 @@
 import {
   DASH, WEEKDAY_LETTER, WEEKDAY_NAME, isNumber, roundHalfUp, formatPln, formatCompactPln,
   formatSignedPct, formatSignedPln, formatStay, formatWindow, isPriced, stayFlags, orderStays,
-  alertUnder, priceGap, defaultRows, bookUrl, copyText, calendarLayout, calendarMonths, formatDay
+  alertUnder, priceGap, defaultRows, bookUrl, copyText, calendarLayout, calendarMonths, heatBands, formatDay
 } from "./domain.js";
 import {
   findById, todayIso, nightsBetween, nightsText, adultsText, effectiveConfig, isTrackedStay,
@@ -271,17 +271,10 @@ export function createResults({
       el("h3", { text: "By check-in" }),
       el("span", { class: "cal-unit", text: "Stay total in zł" })
     ]));
-    var hasAlert = alertUnder(search) !== null;
-    var nearText = hasAlert ? "At or up to 10% above the limit" : "Within 10% above the cheapest";
-    var midText = hasAlert ? "10 to 25% above the alert" : "10 to 25% above the cheapest";
-    var farText = hasAlert ? "More than 25% above the alert" : "More than 25% above the cheapest";
-    card.appendChild(el("div", { class: "legend" }, [
-      el("span", { "data-tip": "Priced below the alert threshold" }, [el("i", { class: "cell under", "aria-hidden": "true" }), "Below limit"]),
-      el("span", { "data-tip": nearText }, [el("i", { class: "cell near", "aria-hidden": "true" }), "Near"]),
-      el("span", { "data-tip": midText }, [el("i", { class: "cell mid", "aria-hidden": "true" }), "Mid"]),
-      el("span", { "data-tip": farText }, [el("i", { class: "cell far", "aria-hidden": "true" }), "Far"]),
-      el("span", { "data-tip": "No price for these dates" }, [el("i", { class: "cell sold", "aria-hidden": "true" }), "Sold out"])
-    ]));
+    var swatches = heatBands(alertUnder(search)).concat({ tier: "sold", label: "Sold out" });
+    card.appendChild(el("div", { class: "legend" }, swatches.map(function (band) {
+      return el("span", {}, [el("i", { class: "cell " + band.tier, "aria-hidden": "true" }), band.label]);
+    })));
     var layout = calendarLayout(search.stays, ref, alertUnder(search));
     var grid = el("div", { class: "cal", role: "group", "aria-label": "Prices by check-in for " + search.name });
     grid.style.setProperty("--cols", String(Math.max(layout.cols, 1)));

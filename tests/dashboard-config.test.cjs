@@ -100,7 +100,7 @@ test('a zero price is a valid amount but cannot be a percentage denominator', ()
   const stay = {price: 0, nights: 2, recent_lowest: 0};
   const summary = domain.summarize({stays: [stay]});
   assert.equal(summary.vsLowPct, null);
-  assert.equal(domain.heatTier(stay, domain.heatReference(summary), null), 'near');
+  assert.equal(domain.heatTier(stay, domain.heatReference(summary), null), 'great');
 });
 
 test('the root index document belongs to the owner’s Pages repository', () => {

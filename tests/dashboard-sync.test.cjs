@@ -1052,8 +1052,20 @@ test('switching repositories discards a late response from the previous connecti
 
 test('a price below the amount can still fail an additional alert filter', () => {
   const stay = {price: 60000, alert_match: false};
-  assert.equal(heatTier(stay, 120000, 1200), 'under');
+  assert.equal(heatTier(stay, 120000, 1200), 'great');
   assert.deepEqual(stayFlags(stay), []);
+});
+
+test('calendar colours are green only below the limit and end in red', () => {
+  const tiers = prices => prices.map(price => heatTier({price: price * 100}, 120000, 1200));
+  assert.deepEqual(tiers([900, 1079, 1080, 1199]), ['great', 'great', 'good', 'good']);
+  assert.deepEqual(tiers([1200, 1319, 1320, 1499, 1500, 3000]), ['fair', 'fair', 'high', 'high', 'steep', 'steep']);
+});
+
+test('without a limit the cheapest stay is green', () => {
+  const tiers = prices => prices.map(price => heatTier({price: price * 100}, 100000, null));
+  assert.deepEqual(tiers([1000, 1049, 1050, 1099, 1100, 1250, 1500]),
+    ['great', 'great', 'good', 'good', 'fair', 'high', 'steep']);
 });
 
 test('a scan without the scanner’s alert verdict is not shown', async () => {

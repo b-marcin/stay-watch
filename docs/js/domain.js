@@ -6,8 +6,22 @@ const MINUS = "−";
 const ARROW = "→";
 export const DASH = "—";
 export const DAY_MS = 86400000;
-const HEAT_NEAR = 1.10;
-const HEAT_MID = 1.25;
+/* Calendar colour bands, cheapest first. A price belongs to the first band whose `below` (percent of the
+   reference price) it is under. The legend shows the same rows. */
+const LIMIT_BANDS = [
+  { tier: "great", below: 90, label: "Over 10% below limit" },
+  { tier: "good", below: 100, label: "Below limit" },
+  { tier: "fair", below: 110, label: "Up to 10% above" },
+  { tier: "high", below: 125, label: "10–25% above" },
+  { tier: "steep", below: Infinity, label: "25%+ above" }
+];
+const CHEAPEST_BANDS = [
+  { tier: "great", below: 105, label: "Within 5% of cheapest" },
+  { tier: "good", below: 110, label: "5–10% above" },
+  { tier: "fair", below: 125, label: "10–25% above" },
+  { tier: "high", below: 150, label: "25–50% above" },
+  { tier: "steep", below: Infinity, label: "50%+ above" }
+];
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const WEEKDAY_LETTER = ["M", "T", "W", "T", "F", "S", "S"];
 export const WEEKDAY_NAME = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -253,15 +267,15 @@ export function heatReference(summary) {
   return summary.cheapest ? summary.cheapest.price : null;
 }
 
+export function heatBands(under) {
+  return isNumber(under) ? LIMIT_BANDS : CHEAPEST_BANDS;
+}
+
 export function heatTier(stay, ref, under) {
   if (!isPriced(stay)) return "sold";
-  if (isNumber(under) && stay.price < under * 100) return "under";
-  if (ref === 0 && stay.price === 0) return "near";
-  if (!isNumber(ref) || ref <= 0) return "far";
-  var ratio = stay.price / ref;
-  if (ratio <= HEAT_NEAR) return "near";
-  if (ratio <= HEAT_MID) return "mid";
-  return "far";
+  if (stay.price === 0) return "great";
+  if (!(ref > 0)) return "steep";
+  return heatBands(under).find(function (band) { return stay.price * 100 < ref * band.below; }).tier;
 }
 
 /* Rows shown before "Show all": top N priced plus every priced stay with a flag. Everything when top is null

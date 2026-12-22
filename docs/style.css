@@ -18,6 +18,8 @@
   --live: #12a150;
   --shadow-card: 0 1px 2px rgb(0 0 0 / .04), 0 1px 1px rgb(0 0 0 / .02);
   --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / .18), 0 0 0 1px rgb(0 0 0 / .06);
+  --heat-yellow: #ffd000;
+  --heat-orange: #ff8a1f;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -494,9 +496,9 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.cal .cell .d { font-size: 11px; color: var(--ink-2); font-weight: 500; }
+.cal .cell .d { font-size: 11px; font-weight: 500; }
 .cal .cell .p { font-size: 12px; color: var(--ink); font-weight: 600; }
-.cal .cell.under .p { font-weight: 700; }
+.cal .cell.great .p, .cal .cell.good .p { font-weight: 700; }
 @media (max-width: 719px) {
   .cal > .mon, .cal > .wd { display: none; }
   .cal-month {
@@ -509,7 +511,6 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
   .month-name { grid-column: 1 / -1; color: var(--ink); font-size: 12px; font-weight: 600; }
   .month-day { grid-column: 1; align-self: center; }
   .cal .cell { grid-column: var(--month-week); padding: 4px 0; }
-  .cal .cell.sold .d { color: var(--muted); }
 }
 @media (min-width: 720px) {
   .cal {
@@ -529,16 +530,11 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
   display: flex; align-items: center; justify-content: center; background: transparent; color: var(--ink);
   font-size: 10px; font-weight: 500; cursor: pointer; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.cell.far {
-  background: color-mix(in srgb, var(--money) 8%, transparent);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-.cell.mid { background: color-mix(in srgb, var(--money) 15%, transparent); }
-.cell.near { background: color-mix(in srgb, var(--money) 26%, transparent); }
-.cell.under {
-  background: color-mix(in srgb, var(--warn) 34%, transparent); font-weight: 700;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 75%, transparent);
-}
+.cell.great { background: color-mix(in srgb, var(--live) 58%, var(--card)); }
+.cell.good { background: color-mix(in srgb, var(--live) 28%, var(--card)); }
+.cell.fair { background: color-mix(in srgb, var(--heat-yellow) 42%, var(--card)); }
+.cell.high { background: color-mix(in srgb, var(--heat-orange) 46%, var(--card)); }
+.cell.steep { background: color-mix(in srgb, var(--down) 56%, var(--card)); }
 .cell.sold { border: 1px dashed var(--line-strong); color: var(--muted); }
 .cell[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 0 16px 12px; font-size: 12px; color: var(--ink-2); }
