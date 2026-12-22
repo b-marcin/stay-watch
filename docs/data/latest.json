@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-22T03:43:55+01:00",
+  "scanned_at": "2026-12-22T09:23:53+01:00",
   "config_revision": "c7c1ffdc2af8a9bdf78cece1e37e0d12df14f918",
   "searches": [
     {
@@ -27,6 +27,25 @@
       },
       "stays": [
         {
+          "key": "2027-02-06_2027-02-08",
+          "check_in": "2027-02-06",
+          "check_out": "2027-02-08",
+          "nights": 2,
+          "sold_out": false,
+          "offer_count": 3,
+          "previous_price": 107000,
+          "price": 98900,
+          "per_night": 49450,
+          "recent_lowest": 97900,
+          "original": null,
+          "rooms_left": 31,
+          "offer_name": "Oferta bezzwrotna",
+          "room_name": "Standard Room",
+          "meal_plan": "breakfast",
+          "cancel": "non-refundable",
+          "alert_match": true
+        },
+        {
           "key": "2027-01-30_2027-02-01",
           "check_in": "2027-01-30",
           "check_out": "2027-02-01",
@@ -34,7 +53,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 103000,
-          "alert_match": true,
           "price": 103200,
           "per_night": 51600,
           "recent_lowest": 103000,
@@ -43,7 +61,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-01-16_2027-01-18",
@@ -53,7 +72,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 103800,
-          "alert_match": true,
           "price": 103400,
           "per_night": 51700,
           "recent_lowest": 103100,
@@ -62,7 +80,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-02-05_2027-02-07",
@@ -72,7 +91,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 98700,
-          "alert_match": true,
           "price": 103600,
           "per_night": 51800,
           "recent_lowest": 98700,
@@ -81,7 +99,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-01-15_2027-01-17",
@@ -91,7 +110,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 105600,
-          "alert_match": true,
           "price": 104100,
           "per_night": 52050,
           "recent_lowest": 104900,
@@ -100,7 +118,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-02-20_2027-02-22",
@@ -110,7 +129,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 103800,
-          "alert_match": true,
           "price": 104200,
           "per_night": 52100,
           "recent_lowest": 103800,
@@ -119,26 +137,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
-        },
-        {
-          "key": "2027-02-06_2027-02-08",
-          "check_in": "2027-02-06",
-          "check_out": "2027-02-08",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 3,
-          "previous_price": 108100,
-          "alert_match": true,
-          "price": 107000,
-          "per_night": 53500,
-          "recent_lowest": 97900,
-          "original": null,
-          "rooms_left": 31,
-          "offer_name": "Oferta bezzwrotna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-01-02_2027-01-04",
@@ -147,17 +147,17 @@
           "nights": 2,
           "sold_out": false,
           "offer_count": 3,
-          "previous_price": 109400,
-          "alert_match": true,
-          "price": 107700,
-          "per_night": 53850,
+          "previous_price": 107700,
+          "price": 106600,
+          "per_night": 53300,
           "recent_lowest": 100700,
           "original": null,
           "rooms_left": 24,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-02-27_2027-03-01",
@@ -167,7 +167,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 107700,
-          "alert_match": true,
           "price": 107900,
           "per_night": 53950,
           "recent_lowest": 107700,
@@ -176,7 +175,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-01-29_2027-01-31",
@@ -186,7 +186,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 108200,
-          "alert_match": true,
           "price": 108600,
           "per_night": 54300,
           "recent_lowest": 108200,
@@ -195,7 +194,27 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
+        },
+        {
+          "key": "2027-02-19_2027-02-21",
+          "check_in": "2027-02-19",
+          "check_out": "2027-02-21",
+          "nights": 2,
+          "sold_out": false,
+          "offer_count": 3,
+          "previous_price": 111200,
+          "price": 109200,
+          "per_night": 54600,
+          "recent_lowest": 108800,
+          "original": null,
+          "rooms_left": 32,
+          "offer_name": "Oferta bezzwrotna",
+          "room_name": "Standard Room",
+          "meal_plan": "breakfast",
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-03-06_2027-03-08",
@@ -205,7 +224,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 110500,
-          "alert_match": true,
           "price": 110800,
           "per_night": 55400,
           "recent_lowest": 110400,
@@ -214,26 +232,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
-        },
-        {
-          "key": "2027-02-19_2027-02-21",
-          "check_in": "2027-02-19",
-          "check_out": "2027-02-21",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 3,
-          "previous_price": 109200,
-          "alert_match": true,
-          "price": 111200,
-          "per_night": 55600,
-          "recent_lowest": 108800,
-          "original": null,
-          "rooms_left": 32,
-          "offer_name": "Oferta bezzwrotna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-01-23_2027-01-25",
@@ -243,7 +243,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 111700,
-          "alert_match": true,
           "price": 112000,
           "per_night": 56000,
           "recent_lowest": 111700,
@@ -252,7 +251,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-03-13_2027-03-15",
@@ -262,7 +262,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 112800,
-          "alert_match": true,
           "price": 113000,
           "per_night": 56500,
           "recent_lowest": 112800,
@@ -271,7 +270,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-03-20_2027-03-22",
@@ -281,7 +281,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 112800,
-          "alert_match": true,
           "price": 113300,
           "per_night": 56650,
           "recent_lowest": 112800,
@@ -290,7 +289,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-04-03_2027-04-05",
@@ -300,7 +300,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 116700,
-          "alert_match": true,
           "price": 117100,
           "per_night": 58550,
           "recent_lowest": 116700,
@@ -309,7 +308,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-04-17_2027-04-19",
@@ -319,7 +319,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 116400,
-          "alert_match": true,
           "price": 117100,
           "per_night": 58550,
           "recent_lowest": 116400,
@@ -328,7 +327,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-01-09_2027-01-11",
@@ -337,17 +337,17 @@
           "nights": 2,
           "sold_out": false,
           "offer_count": 3,
-          "previous_price": 114000,
-          "alert_match": true,
-          "price": 117400,
-          "per_night": 58700,
+          "previous_price": 117400,
+          "price": 117800,
+          "per_night": 58900,
           "recent_lowest": 114000,
           "original": null,
           "rooms_left": 14,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-01-22_2027-01-24",
@@ -356,17 +356,17 @@
           "nights": 2,
           "sold_out": false,
           "offer_count": 3,
-          "previous_price": 118000,
-          "alert_match": true,
-          "price": 118100,
-          "per_night": 59050,
+          "previous_price": 118100,
+          "price": 118300,
+          "per_night": 59150,
           "recent_lowest": 118000,
           "original": null,
           "rooms_left": 22,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-04-24_2027-04-26",
@@ -376,7 +376,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 118500,
-          "alert_match": true,
           "price": 118700,
           "per_night": 59350,
           "recent_lowest": 118300,
@@ -385,7 +384,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": true
         },
         {
           "key": "2027-02-26_2027-02-28",
@@ -395,7 +395,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 120100,
-          "alert_match": false,
           "price": 120300,
           "per_night": 60150,
           "recent_lowest": 120100,
@@ -404,7 +403,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2026-12-26_2026-12-28",
@@ -413,17 +413,17 @@
           "nights": 2,
           "sold_out": false,
           "offer_count": 2,
-          "previous_price": 122000,
-          "alert_match": false,
-          "price": 120900,
-          "per_night": 60450,
+          "previous_price": 120900,
+          "price": 121800,
+          "per_night": 60900,
           "recent_lowest": 120100,
           "original": null,
           "rooms_left": 16,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2027-03-12_2027-03-14",
@@ -433,7 +433,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 129100,
-          "alert_match": false,
           "price": 129300,
           "per_night": 64650,
           "recent_lowest": 129100,
@@ -442,7 +441,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2027-03-19_2027-03-21",
@@ -452,7 +452,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 129500,
-          "alert_match": false,
           "price": 129900,
           "per_night": 64950,
           "recent_lowest": 129200,
@@ -461,7 +460,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2027-04-16_2027-04-18",
@@ -471,7 +471,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 134000,
-          "alert_match": false,
           "price": 135800,
           "per_night": 67900,
           "recent_lowest": 134000,
@@ -480,7 +479,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2027-04-09_2027-04-11",
@@ -490,7 +490,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 135600,
-          "alert_match": false,
           "price": 139600,
           "per_night": 69800,
           "recent_lowest": 135600,
@@ -499,7 +498,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2027-04-23_2027-04-25",
@@ -509,7 +509,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 140100,
-          "alert_match": false,
           "price": 140600,
           "per_night": 70300,
           "recent_lowest": 140100,
@@ -518,7 +517,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2027-01-01_2027-01-03",
@@ -527,17 +527,17 @@
           "nights": 2,
           "sold_out": false,
           "offer_count": 3,
-          "previous_price": 146100,
-          "alert_match": false,
-          "price": 148600,
-          "per_night": 74300,
+          "previous_price": 148600,
+          "price": 145000,
+          "per_night": 72500,
           "recent_lowest": 122000,
           "original": null,
           "rooms_left": 21,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2027-01-08_2027-01-10",
@@ -546,17 +546,17 @@
           "nights": 2,
           "sold_out": false,
           "offer_count": 3,
-          "previous_price": 144400,
-          "alert_match": false,
-          "price": 151600,
-          "per_night": 75800,
+          "previous_price": 151600,
+          "price": 152000,
+          "per_night": 76000,
           "recent_lowest": 138500,
           "original": null,
           "rooms_left": 9,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2027-02-13_2027-02-15",
@@ -566,7 +566,6 @@
           "sold_out": false,
           "offer_count": 1,
           "previous_price": 156200,
-          "alert_match": false,
           "price": 156400,
           "per_night": 78200,
           "recent_lowest": 155600,
@@ -575,7 +574,8 @@
           "offer_name": "Nocleg z obiadokolacją",
           "room_name": "Standard Room",
           "meal_plan": "half board",
-          "cancel": "free until 3 days before"
+          "cancel": "free until 3 days before",
+          "alert_match": false
         },
         {
           "key": "2027-03-05_2027-03-07",
@@ -585,7 +585,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 128500,
-          "alert_match": false,
           "price": 160000,
           "per_night": 80000,
           "recent_lowest": 152700,
@@ -594,7 +593,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Superior",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2027-02-12_2027-02-14",
@@ -604,7 +604,6 @@
           "sold_out": false,
           "offer_count": 1,
           "previous_price": 161800,
-          "alert_match": false,
           "price": 162600,
           "per_night": 81300,
           "recent_lowest": 161800,
@@ -613,7 +612,8 @@
           "offer_name": "Nocleg z obiadokolacją",
           "room_name": "Standard Room",
           "meal_plan": "half board",
-          "cancel": "free until 3 days before"
+          "cancel": "free until 3 days before",
+          "alert_match": false
         },
         {
           "key": "2027-04-02_2027-04-04",
@@ -623,7 +623,6 @@
           "sold_out": false,
           "offer_count": 3,
           "previous_price": 167600,
-          "alert_match": false,
           "price": 167800,
           "per_night": 83900,
           "recent_lowest": 167600,
@@ -632,7 +631,8 @@
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Superior",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2026-12-25_2026-12-27",
@@ -641,17 +641,17 @@
           "nights": 2,
           "sold_out": false,
           "offer_count": 1,
-          "previous_price": 183500,
-          "alert_match": false,
-          "price": 171500,
-          "per_night": 85750,
+          "previous_price": 171500,
+          "price": 172400,
+          "per_night": 86200,
           "recent_lowest": 165900,
           "original": null,
           "rooms_left": 10,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
-          "cancel": "non-refundable"
+          "cancel": "non-refundable",
+          "alert_match": false
         },
         {
           "key": "2027-03-26_2027-03-28",
@@ -661,7 +661,6 @@
           "sold_out": true,
           "offer_count": 0,
           "previous_price": null,
-          "alert_match": false,
           "price": null,
           "per_night": null,
           "recent_lowest": null,
@@ -670,7 +669,8 @@
           "offer_name": null,
           "room_name": null,
           "meal_plan": null,
-          "cancel": null
+          "cancel": null,
+          "alert_match": false
         },
         {
           "key": "2027-03-27_2027-03-29",
@@ -680,7 +680,6 @@
           "sold_out": true,
           "offer_count": 0,
           "previous_price": null,
-          "alert_match": false,
           "price": null,
           "per_night": null,
           "recent_lowest": null,
@@ -689,7 +688,8 @@
           "offer_name": null,
           "room_name": null,
           "meal_plan": null,
-          "cancel": null
+          "cancel": null,
+          "alert_match": false
         },
         {
           "key": "2027-04-10_2027-04-12",
@@ -699,7 +699,6 @@
           "sold_out": true,
           "offer_count": 0,
           "previous_price": null,
-          "alert_match": false,
           "price": null,
           "per_night": null,
           "recent_lowest": null,
@@ -708,7 +707,8 @@
           "offer_name": null,
           "room_name": null,
           "meal_plan": null,
-          "cancel": null
+          "cancel": null,
+          "alert_match": false
         }
       ]
     }
@@ -716,18 +716,19 @@
   "tracked": [
     {
       "id": "2027-02-06_2027-02-08_a2",
-      "key": "2027-02-06_2027-02-08",
-      "check_in": "2027-02-06",
-      "check_out": "2027-02-08",
-      "nights": 2,
       "adults": 2,
       "codes": [],
       "added": "2026-12-17",
       "history_key": "adults=2;codes=;offers=;rooms=",
+      "key": "2027-02-06_2027-02-08",
+      "check_in": "2027-02-06",
+      "check_out": "2027-02-08",
+      "nights": 2,
       "sold_out": false,
       "offer_count": 3,
-      "price": 107000,
-      "per_night": 53500,
+      "previous_price": 107000,
+      "price": 98900,
+      "per_night": 49450,
       "recent_lowest": 97900,
       "original": null,
       "rooms_left": 31,
@@ -735,10 +736,9 @@
       "room_name": "Standard Room",
       "meal_plan": "breakfast",
       "cancel": "non-refundable",
-      "previous_price": 108100,
       "first_price": 98300,
       "lowest_seen": 97900
     }
   ],
-  "history_revision": "1035b38171fa2162f20fd01857a81fb8b558cee6980bafdd25912ce81ee20e90"
+  "history_revision": "6c2016849c96c25dfff1fffc1120d14d5a6bc027972908f4350b981b1f6162e1"
 }

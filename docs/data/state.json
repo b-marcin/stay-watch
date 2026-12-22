@@ -30,12 +30,13 @@
       "2027-04-24_2027-04-26": 118300
     }
   },
+  "unconfirmed_alerts": {},
   "alert_baselines": {},
   "tracked": {
     "2027-02-06_2027-02-08_a2": {
       "added": "2026-12-17",
       "first_price": 98300,
-      "last_seen_price": 107000,
+      "last_seen_price": 98900,
       "lowest_seen": 97900
     }
   },
