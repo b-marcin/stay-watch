@@ -53,6 +53,8 @@ class Store:
 
     def save_latest(self, payload: dict) -> None:
         public = redact(payload, self.terms)
+        if any(payload.get(key) != public.get(key) for key in ("config_revision", "history_revision")):
+            raise StoreError("refusing to alter an identity in latest.json")
         for section in ("searches", "tracked"):
             for row, shown in zip(payload.get(section, []), public.get(section, [])):
                 if any(row.get(key) != shown.get(key) for key in ("id", "codes", "history_key")):

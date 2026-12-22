@@ -567,6 +567,38 @@ test('a 401 on the history request also disables editing until reconnection', as
   assert.ok(booked(app));
 });
 
+test('a rejected scan or blob request cannot hide a verified change of party', async () => {
+  for (const path of ['data/latest.json', '/git/blobs/']) {
+    const repo = fixture();
+    let reject = false;
+    const app = page((url, opts) => reject && url.includes(path)
+      ? response({}, 401) : repo.network(url, opts), null, 'custom.example', 'owner/watch');
+    await app.ready;
+    assert.ok(booked(app));
+    repo.config.searches[0].adults = 3;
+    repo.committed = '2026-12-11T11:00:00Z';
+    reject = true;
+    await app.refresh();
+    assert.equal(app.state.tokenInvalid, true, path);
+    assert.equal(app.state.config.searches[0].adults, 3, path);
+    assert.equal(booked(app), undefined, path);
+    assert.ok(app.state.pending);
+  }
+});
+
+test('a token rejected while comparing commits disables further edits', async () => {
+  const repo = fixture();
+  const app = page((url, opts) => url.includes('/compare/') ? response({}, 401) : repo.network(url, opts));
+  await app.ready;
+  repo.head = 'next';
+  repo.committed = '2026-12-11T11:00:00Z';
+  repo.config.searches[0].adults = 4;
+  await app.refresh();
+  assert.equal(app.state.tokenInvalid, true);
+  assert.equal(app.fields('edit|s').length, 0);
+  assert.equal(booked(app), undefined);
+});
+
 test('an older token test cannot invalidate the result of a newer one', async () => {
   const repo = fixture();
   let release;
@@ -670,6 +702,23 @@ test('a stale Pages deployment cannot undo settings first seen while awaiting a 
   scanOf(repo, 3, '2026-12-11T12:05:00Z');
   await app.refresh();
   assert.match(booked(app).attrs.href, /r1_adults=3/);
+});
+
+test('an older Pages scan cannot roll back settings when its own config is missing', async () => {
+  const repo = fixture();
+  repo.apiError = 503;
+  const app = page(repo.network);
+  await app.ready;
+  repo.config.searches[0].adults = 3;
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 3);
+  repo.config.searches[0].adults = 2;
+  repo.snapshot.config_revision = 'older-config';
+  repo.snapshot.scanned_at = '2026-12-11T08:00:00Z';
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 3);
+  assert.equal(booked(app), undefined);
+  assert.ok(app.state.pending);
 });
 
 test('a save already made in another tab cannot be undone by intervening scan commits', async () => {
@@ -791,6 +840,57 @@ test('a missing API snapshot cannot erase a confirmed scan of the same config', 
   assert.equal(app.state.error, true);
 });
 
+test('cancelling a conflicted draft reloads the remote party and retires stale booking links', async () => {
+  const app = await connected();
+  app.field('edit|s').dispatch();
+  app.field('ed|adults|+').dispatch();
+  app.repo.config.searches[0].adults = 4;
+  await app.submit();
+  assert.match(app.get('notes').textContent, /draft is still open/);
+  assert.equal(app.state.draft.adults, 3);
+  await app.field('ed|cancel').dispatch();
+  assert.equal(app.state.config.searches[0].adults, 4);
+  assert.equal(booked(app), undefined);
+  assert.doesNotMatch(app.get('notes').textContent, /draft is still open/);
+  assert.equal(app.repo.writes.length, 0);
+});
+
+test('a refresh deferred while editing runs when the draft closes', async () => {
+  const app = await connected();
+  app.field('edit|s').dispatch();
+  app.type('ed|name', 'Unsaved name');
+  app.repo.config.searches[0].adults = 4;
+  await app.events.visibilitychange();
+  assert.equal(app.state.draft.name, 'Unsaved name');
+  await app.field('edit|s').dispatch();
+  assert.equal(app.state.config.searches[0].adults, 4);
+  assert.equal(booked(app), undefined);
+  assert.equal(app.repo.writes.length, 0);
+});
+
+test('dismissing a conflict notice does not cancel the refresh after editing', async () => {
+  const app = await connected();
+  app.field('edit|s').dispatch();
+  app.field('ed|adults|+').dispatch();
+  app.repo.config.searches[0].adults = 4;
+  await app.submit();
+  const dismiss = [...app.get('notes').tree()].find(n => n.attrs['data-focus'] === 'dismiss');
+  dismiss.dispatch();
+  await app.field('ed|cancel').dispatch();
+  assert.equal(app.state.config.searches[0].adults, 4);
+  assert.equal(booked(app), undefined);
+});
+
+test('saving an unchanged draft still picks up the scan deferred while editing', async () => {
+  const app = await connected();
+  app.field('edit|s').dispatch();
+  app.repo.snapshot.scanned_at = '2026-12-11T11:00:00Z';
+  await app.events.visibilitychange();
+  await app.submit();
+  assert.equal(app.repo.writes.length, 0);
+  assert.equal(app.state.latest.scanned_at, app.repo.snapshot.scanned_at);
+});
+
 test('a broken scan cannot hide an independently verified settings change', async () => {
   for (const broken of [response({}, 503), response('{'), response({searches: [null]})]) {
     const repo = fixture();
@@ -884,6 +984,23 @@ test('a sold-out chart describes current availability and keeps the original sum
   svg.getBoundingClientRect = () => ({width: 400, height: 184, left: 0, top: 0});
   svg.handlers.keydown({key: 'Home', preventDefault() {}});
   assert.match(app.get('tipSub').textContent, /24\sOct\s00:15/);
+});
+
+test('a tooltip cannot keep showing the old price after its chart is replaced', async () => {
+  const repo = fixture();
+  repo.history = history(90000);
+  const app = page(repo.network);
+  await app.ready;
+  app.nodes().find(n => n.attrs['data-row'] === 's|' + key).dispatch();
+  const svg = app.nodes().find(n => n.attrs.class === 'chart');
+  svg.getBoundingClientRect = () => ({width: 400, height: 184, left: 0, top: 0});
+  svg.handlers.focus();
+  assert.equal(app.get('tip').hidden, false);
+  Object.assign(repo.snapshot.searches[0].stays[0], {price: 80000, per_night: 40000});
+  repo.history = history(80000);
+  repo.snapshot.scanned_at = '2026-12-11T11:00:00Z';
+  await app.refresh();
+  assert.equal(app.get('tip').hidden, true);
 });
 
 test('bad rows do not crash the page and a failed fallback retains the previous full snapshot', async () => {

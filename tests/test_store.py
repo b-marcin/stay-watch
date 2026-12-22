@@ -7,7 +7,7 @@ from stay_watch.render import describe
 from stay_watch.history import advance_history
 from stay_watch.redaction import redact
 from stay_watch.snapshot import build_latest, describe_quote
-from stay_watch.store import Store
+from stay_watch.store import Store, StoreError
 from tests.support import make_alert, make_quote, make_search, stay
 
 
@@ -69,6 +69,14 @@ def test_a_failed_snapshot_write_preserves_the_previous_file(tmp_path):
         store.save_latest({"name": "\ud800"})
     assert store.load_latest() == original
     assert [path.name for path in store.data.iterdir()] == ["latest.json"]
+
+
+@pytest.mark.parametrize("field, length", [("config_revision", 40), ("history_revision", 64)])
+def test_a_redaction_collision_cannot_publish_a_corrupt_revision(tmp_path, field, length):
+    store = Store(tmp_path / "docs", ["cafe"])
+    with pytest.raises(StoreError, match="identity"):
+        store.save_latest({field: "cafe" + "0" * (length - 4)})
+    assert store.load_latest() is None
 
 
 def test_history_appends_only_when_the_price_changes_and_prunes_past_stays():

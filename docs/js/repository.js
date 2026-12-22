@@ -159,8 +159,8 @@ async function fetchFile(fetch, url, headers) {
 
 // Keep a failed read distinct from a first run (404). A valid config in
 // the same read can still tell us that previously shown prices are obsolete.
-function failedScan(error) {
-  if (error.status === 401) throw error;
+function failedScan(error, onRejected) {
+  if (error.status === 401) onRejected?.();
   return {error};
 }
 
@@ -182,7 +182,7 @@ async function fromGitHub(fetch, connection, onRejected) {
   const ref = encodeURIComponent(head.sha);
   const read = kind => fetchFile(fetch, ghContentsUrl(repo, API_COPY_PATHS[kind]) + "?ref=" + ref, ghRawHeaders(token));
   const [config, latest, history, change] = await Promise.all([
-    read("config"), read("latest").catch(failedScan),
+    read("config"), read("latest").catch(error => failedScan(error, onRejected)),
     read("history").catch(error => {
       if (error.status === 401) onRejected();
       return null;
@@ -199,7 +199,7 @@ async function fromGitHub(fetch, connection, onRejected) {
       const blob = await fetchFile(fetch, github + repo + "/git/blobs/" + encodeURIComponent(scanned), ghRawHeaders(token));
       if (blob && await configHash(blob.bytes) === scanned) scannedConfig = blob;
     } catch (error) {
-      if (error.status === 401) throw error;
+      if (error.status === 401) onRejected();
     }
   }
   return {
@@ -209,13 +209,14 @@ async function fromGitHub(fetch, connection, onRejected) {
 }
 
 // Committer clocks can run backwards; ancestry cannot. Null when GitHub can't say.
-export async function headOrder(fetch, connection, base, head) {
+export async function headOrder(fetch, connection, base, head, onRejected) {
   const url = github + connection.repo + "/compare/" + encodeURIComponent(base) + "..." +
     encodeURIComponent(head) + "?per_page=1";
   try {
     const status = (await fetchFile(fetch, url, ghHeaders(connection.token, false)))?.value?.status;
     return status === "ahead" ? "after" : status === "behind" ? "before" : null;
   } catch (error) {
+    if (error.status === 401) onRejected?.();
     return null;
   }
 }

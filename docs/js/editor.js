@@ -223,7 +223,7 @@ export function createEditor({
     ]));
 
     var cancel = el("button", { type: "button", class: "btn", text: "Cancel", "data-focus": "ed|cancel" });
-    cancel.addEventListener("click", function () { closeEditor(); });
+    cancel.addEventListener("click", closeEditor);
     var actions;
     if (state.confirmDelete === cfg.id) {
       var confirmDelete = el("button", { type: "button", class: "btn danger", text: "Delete", "data-focus": "ed|delete-yes" });

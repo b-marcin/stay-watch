@@ -46,25 +46,42 @@ def validate_history(history: object) -> dict:
     return history
 
 
+def check_last_prices(history: dict, latest: dict) -> None:
+    """A matching file revision alone cannot prove the price used for a drop alert."""
+    def check(group: dict, stay: dict) -> None:
+        rows = history.get(group.get("history_key"), {}).get(stay.get("key"))
+        if not rows or rows[-1][1] != stay.get("price"):
+            raise StoreError("history.json: last price does not match latest.json")
+
+    for search in latest.get("searches", []):
+        for stay in search.get("stays", []):
+            check(search, stay)
+    for trip in latest.get("tracked", []):
+        check(trip, trip)
+
+
 def advance_history(history: dict, groups: dict[str, dict], now: datetime) -> dict:
     updated = history.copy()
     timestamp = now.isoformat(timespec="seconds")
     for group in dict.fromkeys([*history, *groups]):
         observations = groups.get(group, {}).values()
-        for key, _, price, *_ in observations:
-            rows = history.get(group, {}).get(key)
-            if rows and rows[-1][1] != price and datetime.fromisoformat(rows[-1][0]) > now:
-                raise StoreError("history.json: new price predates the last observation")
-        _update_group(updated, group, observations, timestamp, now.date())
+        _update_group(updated, group, observations, timestamp, now)
     return updated
 
 
-def _update_group(history: dict, group: str, observations, timestamp: str, today: date) -> None:
+def _update_group(history: dict, group: str, observations, timestamp: str, now: datetime) -> None:
+    today = now.date()
     bucket = history.get(group, {}).copy()
     for stay_key, check_in, price, offer_name, room_name in observations:
         if check_in < today:
             continue
         rows = list(bucket.get(stay_key) or [])
+        if rows and datetime.fromisoformat(rows[-1][0]) > now:
+            # A backdated observation can extend the current price earlier,
+            # but cannot cross a different price or leave a future chart point.
+            if rows[-1][1] != price or (len(rows) > 1 and datetime.fromisoformat(rows[-2][0]) > now):
+                raise StoreError("history.json: new price predates the last observation")
+            rows.pop()
         if not rows or rows[-1][1] != price:
             rows.append([timestamp, price, offer_name, room_name])
         bucket[stay_key] = rows

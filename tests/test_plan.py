@@ -116,3 +116,14 @@ def test_the_due_command_writes_a_workflow_output_without_any_secret(tmp_path, c
     args = ["due", "--docs", str(tmp_path / "docs"), "--now", NOON.isoformat()]
     assert main(args) == 0
     assert capsys.readouterr().out == "scan=true\n"
+
+
+@pytest.mark.parametrize("attempt", [
+    "invalid", {"at": "not a timestamp"}, {"at": "2026-12-22T11:00:00"},
+    {"at": "2027-12-22T11:00:00+01:00"},
+])
+def test_unusable_attempts_do_not_break_scheduling_or_mask_a_recent_scan(attempt):
+    latest = {"last_attempt": attempt}
+    assert scan_is_due(latest, NOON)
+    latest["scanned_at"] = (NOON - timedelta(hours=1)).isoformat()
+    assert not scan_is_due(latest, NOON)

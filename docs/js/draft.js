@@ -147,7 +147,7 @@ export function applyDraft(config, id, draft, creating) {
   if (draft.topAll && (before.topAll || current.topAll)) {
     draft = {...draft, top: before.topAll ? before.top : current.top};
   }
-  if (!before.alert.under && !draft.alert.under) {
+  if (!draft.alert.under && (!before.alert.under || !current.alert.under)) {
     draft = {...draft, alert: before.alert};
   } else if (!draft.alert.dropOn && (!before.alert.dropOn || !current.alert.dropOn)) {
     const dropPct = before.alert.dropOn ? current.alert.dropPct : before.alert.dropPct;

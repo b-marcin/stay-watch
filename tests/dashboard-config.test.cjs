@@ -496,6 +496,17 @@ test('two editors choosing All or clearing a drop filter agree despite disabled 
   assert.throws(() => config.applyDraft({version: 2, searches: [conflict]}, saved.id, draft), /changed elsewhere/);
 });
 
+test('two editors removing the same alert can still merge a rename', () => {
+  const initial = search({alert: {under: 1200, require: {drop_pct: 10}}});
+  const draft = config.draftFromSearch(initial);
+  draft.alert.under = '';
+  draft.name = 'Winter';
+  for (const current of [search(), search({alert: null})]) {
+    const saved = config.applyDraft({version: 2, searches: [current]}, initial.id, draft);
+    assert.deepEqual(saved.searches[0], {...current, name: 'Winter'});
+  }
+});
+
 test('edits cannot move check-out into the past even when the start date is unchanged', () => {
   const draft = config.draftFromSearch(search({from: '2026-11-01', to: '2026-11-09'}));
   assert.ok(config.checkDraft(draft, today).valid);

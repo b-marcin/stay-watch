@@ -9,7 +9,7 @@ from stay_watch.alerts import evaluate
 from stay_watch.config import Secrets, WatchConfig
 from stay_watch.delivery import Delivery, RecordedFailure
 from stay_watch.guard import PublicFilesError, check_tree
-from stay_watch.history import advance_history, last_recorded_price
+from stay_watch.history import advance_history, check_last_prices, last_recorded_price
 from stay_watch.model import AlertHit, Search
 from stay_watch.notify import (
     MailError,
@@ -61,6 +61,8 @@ def execute_scan(
     today = now.date()
     previous = store.load_latest()
     history = store.load_history(expected_revision=(previous or {}).get("history_revision"))
+    if previous and previous.get("scanned_at"):
+        check_last_prices(history, previous)
     state = store.load_state()
     if state["unconfirmed_alerts"] or state.get("unconfirmed_notice"):
         print("previous email acceptance uncertain, automatic replay suppressed")

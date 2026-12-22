@@ -106,6 +106,13 @@ def test_nonrefundable_profile_cannot_advertise_free_cancellation():
     assert offers[1].cancel_for(2) == "non-refundable"
 
 
+@pytest.mark.parametrize("time, unit", [(False, "days"), (-1, "days"), ("3", " "), ("3", ["days"])])
+def test_invalid_deadlines_do_not_advertise_free_cancellation(time, unit):
+    profile = {"profileId": 2, "type": "elastic", "params": {"cancelTime": time, "cancelUnit": unit}}
+    offers = parse_offers([{"id": 1, "profiles": [profile]}])
+    assert offers[1].cancel_for(2) == "cancellation terms unavailable"
+
+
 def test_malformed_translation_does_not_hide_the_fallback_offer_name():
     offers = parse_offers([{"id": 1, "translations": [
         {"locale": "pl", "messages": 1},
@@ -238,6 +245,21 @@ def test_a_malformed_stay_cannot_win_over_a_quote_for_the_requested_dates():
     quotes, skipped = parse_availability(
         [{"proposals": [_item(price=100, stay="different dates"), _item(price=500, stay=False)]}], STAY
     )
+    assert [quote.price for quote in quotes] == [50_000]
+    assert skipped == 1
+
+
+@pytest.mark.parametrize("bad_price", ["_0", "1__0", "90.0_", "99999999999999.99"])
+def test_an_unusable_total_cannot_displace_a_displayable_price(bad_price):
+    quotes, skipped = parse_availability([{"proposals": [_item(price=bad_price), _item(price=500)]}], STAY)
+    assert [quote.price for quote in quotes] == [50_000]
+    assert skipped == 1
+
+
+def test_an_explicit_null_stay_cannot_win_over_a_quote_for_the_requested_dates():
+    unknown = _item(price=10)
+    unknown["proposal"]["stay"] = None
+    quotes, skipped = parse_availability([{"proposals": [unknown, _item(price=500)]}], STAY)
     assert [quote.price for quote in quotes] == [50_000]
     assert skipped == 1
 

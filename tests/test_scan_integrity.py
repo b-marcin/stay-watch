@@ -367,6 +367,57 @@ def test_an_earlier_scan_cannot_append_a_price_before_its_comparison(tmp_path, m
     assert not mail
 
 
+@pytest.mark.parametrize("price", [100_000, None])
+def test_backdating_an_unchanged_quote_keeps_the_chart_within_the_scan(tmp_path, mail, price):
+    scan(tmp_path, price)
+    earlier = NOW - timedelta(hours=1)
+    scan(tmp_path, price, now=earlier)
+    store = saved(tmp_path)
+    latest = store.load_latest()
+    history = store.load_history(expected_revision=latest["history_revision"])
+    rows = history[SEARCH.history_key][FOUND.key]
+    assert len(rows) == 1
+    assert rows[0][:2] == [latest["scanned_at"], price]
+    assert not mail
+
+
+def test_a_backdated_quote_cannot_cross_an_intervening_price_change(tmp_path, mail):
+    scan(tmp_path, 100_000)
+    scan(tmp_path, 120_000, now=NOW + timedelta(hours=1))
+    store = saved(tmp_path)
+    before = store.load_history()
+    with pytest.raises(StoreError, match="history.json"):
+        scan(tmp_path, 120_000, now=NOW - timedelta(hours=1))
+    assert store.load_history() == before
+    assert not mail
+
+
+def test_a_matching_history_digest_cannot_legitimize_a_false_price_drop(tmp_path, mail):
+    scan(tmp_path, 90_000)
+    store = saved(tmp_path)
+    history, latest = store.load_history(), store.load_latest()
+    history[SEARCH.history_key][FOUND.key][-1][1] = 150_000
+    latest["history_revision"] = store.save_history(history)
+    store.save_latest(latest)
+    with pytest.raises(StoreError, match="history.json"):
+        scan(tmp_path, 90_000, now=NOW + timedelta(hours=1))
+    assert not mail
+    assert store.load_latest() == latest
+
+
+def test_incomplete_trip_memory_uses_known_prices_from_the_same_tracking_period(tmp_path, mail):
+    store = saved(tmp_path)
+    tracked = trip()
+    store.save_state({"tracked": {tracked.id: {
+        "added": tracked.added.isoformat(), "first_price": 100_000, "last_seen_price": 85_000,
+    }}})
+    scan(tmp_path, 120_000, WatchConfig((), (tracked,)))
+    row = store.load_latest()["tracked"][0]
+    assert row["first_price"] == 100_000
+    assert row["lowest_seen"] == 85_000
+    assert not mail
+
+
 def test_history_order_uses_instants_across_the_autumn_clock_change(tmp_path, mail):
     store = saved(tmp_path)
     store.save_history({history_group(2, ()): {FOUND.key: [

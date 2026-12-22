@@ -69,11 +69,16 @@ def _money(value: object, field: str) -> int:
         value = value["amount"]
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise ProfitroomError(f"bad {field}")
+    if isinstance(value, str) and "_" in value:
+        # Decimal silently strips underscores, even in malformed amounts like "_0".
+        raise ProfitroomError(f"bad {field}")
     try:
         amount = Decimal(str(value))
         if not amount.is_finite() or amount < 0:
             raise ProfitroomError(f"bad {field}")
         grosze = (amount * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        if grosze > 2**53 - 1:  # The dashboard requires a safe integer in grosze.
+            raise ProfitroomError(f"bad {field}")
         return int(grosze)
     except (ArithmeticError, ValueError) as exc:
         raise ProfitroomError(f"bad {field}") from exc
@@ -131,7 +136,7 @@ def _parse_quote(item: object, stay: Stay, adults: int | None) -> Quote | None:
     except ProfitroomError:
         return None
     raw_stay = proposal.get("stay")
-    if raw_stay is not None and (
+    if "stay" in proposal and (
         not isinstance(raw_stay, dict)
         or raw_stay.get("from") != stay.check_in.isoformat()
         or raw_stay.get("to") != stay.check_out.isoformat()
@@ -217,10 +222,12 @@ def cancel_label(profile: dict) -> str:
         return "non-refundable"
     params = profile.get("params")
     if isinstance(params, dict):
-        cancel_time = params.get("cancelTime")
+        cancel_time = _as_int(params.get("cancelTime"))
         cancel_unit = params.get("cancelUnit")
-        if cancel_time not in (None, "") and cancel_unit not in (None, ""):
-            return f"free until {cancel_time} {cancel_unit} before"
+        if cancel_time is not None and cancel_time >= 0 and isinstance(cancel_unit, str) and cancel_unit.strip():
+            return f"free until {cancel_time} {cancel_unit.strip()} before"
+        if "cancelTime" in params or "cancelUnit" in params:
+            return "cancellation terms unavailable"
     return "no free cancellation"
 
 

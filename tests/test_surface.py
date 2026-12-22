@@ -41,6 +41,43 @@ def test_an_unreadable_public_file_cannot_pass_the_public_check(tmp_path, monkey
     assert findings and "latest.json" in findings[0]
 
 
+def test_damaged_public_text_cannot_pass_as_a_binary_asset(tmp_path):
+    from stay_watch.guard import check_tree
+
+    (tmp_path / "page.html").write_bytes(b"Example Hotel\xff")
+    (tmp_path / "config.json").write_bytes(b'{"name":"Example Hotel"}\0')
+    (tmp_path / "icon.png").write_bytes(b"\x89PNG\0")
+    findings = check_tree(tmp_path, ["Example Hotel"])
+    assert sorted(line.split(":")[0] for line in findings) == ["config.json", "page.html"]
+    assert all("Example Hotel" not in line for line in findings)
+
+
+def test_a_directory_that_could_not_be_scanned_blocks_publication(tmp_path, monkeypatch):
+    import os
+    from stay_watch.guard import check_public, check_tree
+
+    docs = tmp_path / "docs"
+    locked = docs / "data"
+    locked.mkdir(parents=True)
+    scandir = os.scandir
+
+    def unreadable(path):
+        if Path(path) == locked:
+            raise PermissionError("locked")
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", unreadable)
+    assert check_tree(docs, ["Example Hotel"])
+    assert check_public(tmp_path, ["Example Hotel"])
+
+
+def test_the_web_manifest_is_checked_for_escaped_hotel_names(tmp_path):
+    from stay_watch.guard import check_tree
+
+    (tmp_path / "manifest.webmanifest").write_bytes(b'{"name":"Ex\\u0061mple Hotel"}')
+    assert check_tree(tmp_path, ["Example Hotel"]) == ["manifest.webmanifest:1: hotel term found"]
+
+
 def test_check_public_catches_an_inflected_name_nbsp_and_mixed_case(tmp_path):
     docs = tmp_path / "docs"
     docs.mkdir()

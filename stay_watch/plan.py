@@ -13,8 +13,17 @@ SCAN_SPACING = timedelta(minutes=150)
 def scan_is_due(latest: dict | None, now: datetime) -> bool:
     """True unless a scan succeeded or failed within SCAN_SPACING."""
     latest = latest or {}
-    attempts = [latest.get("scanned_at"), (latest.get("last_attempt") or {}).get("at")]
-    return all(now - datetime.fromisoformat(at) >= SCAN_SPACING for at in attempts if at)
+    failure = latest.get("last_attempt")
+    for at in (latest.get("scanned_at"), failure.get("at") if isinstance(failure, dict) else None):
+        if not isinstance(at, str):
+            continue
+        try:
+            attempt = datetime.fromisoformat(at)
+        except ValueError:
+            continue
+        if attempt.tzinfo is not None and timedelta(0) <= now - attempt < SCAN_SPACING:
+            return False
+    return True
 
 
 def candidate_stays(search: Search, today: date) -> list[Stay]:

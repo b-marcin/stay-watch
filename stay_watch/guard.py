@@ -11,6 +11,7 @@ from stay_watch.publication import journal_path
 from stay_watch.redaction import term_pattern
 
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".venv", "node_modules"}
+TEXT_FILES = {".html", ".css", ".js", ".cjs", ".json", ".webmanifest", ".md", ".txt", ".py", ".yml", ".sh"}
 
 
 class PublicFilesError(Exception):
@@ -25,7 +26,11 @@ def check_public(root: Path, terms: Sequence[str]) -> list[str]:
     if pattern is None:
         return ["no hotel terms configured"]
     findings: list[str] = []
-    for path in _files(root):
+    try:
+        paths = _files(root)
+    except OSError:
+        return ["could not enumerate public files"]
+    for path in paths:
         findings.extend(_scan_file(path, root, pattern))
     return findings
 
@@ -39,7 +44,11 @@ def check_tree(root: Path, terms: Sequence[str]) -> list[str]:
     if not root.is_dir():
         return []
     findings: list[str] = []
-    for path in _walk(root):
+    try:
+        paths = _walk(root)
+    except OSError:
+        return ["could not enumerate public files"]
+    for path in paths:
         findings.extend(_scan_file(path, root, pattern))
     return findings
 
@@ -50,9 +59,11 @@ def _scan_file(path: Path, root: Path, pattern) -> list[str]:
     except OSError:
         return [f"{path.relative_to(root).as_posix()}: could not read public file"]
     if text is None:
+        if path.suffix.lower() in TEXT_FILES:
+            return [f"{path.relative_to(root).as_posix()}: could not read public text"]
         return []
     match = pattern.search(text)
-    if not match and path.suffix.lower() == ".json" and "\\" in text:
+    if not match and path.suffix.lower() in (".json", ".webmanifest") and "\\" in text:
         # Inspect escaped keys and values as the dashboard will read them.
         for token in re.finditer(r'"(?:[^"\\\r\n]|\\.)*"', text):
             if "\\" not in token.group():
@@ -88,8 +99,11 @@ def _files(root: Path) -> list[Path]:
 
 
 def _walk(root: Path) -> list[Path]:
+    def unreadable(error: OSError) -> None:
+        raise error
+
     files: list[Path] = []
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(root, onerror=unreadable):
         dirnames[:] = [name for name in dirnames if name not in SKIP_DIRS]
         for name in filenames:
             files.append(Path(dirpath) / name)

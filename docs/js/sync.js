@@ -87,7 +87,7 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     // A cached Pages deployment must never roll back an API read or a just-saved draft.
     if (source === "pages" && state.revision) {
       if (state.fromApi && revision !== state.revision) throw new Error("Pages is behind GitHub.");
-      if (pending && latest && scanned <= previous && revision !== state.revision) {
+      if (pending && revision !== state.revision && (scanned < previous || (latest && scanned === previous))) {
         throw new Error("Pages is behind the last scan.");
       }
     }
@@ -118,10 +118,12 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     cancelPoll();
     try {
       const connection = {repo: state.repo, token: state.token};
+      function onRejected() {
+        if (epoch === generation && connection.token === state.token) markTokenInvalid();
+      }
       const files = await readFiles({
         fetch, connection, sampleName,
-        location: window.location, useApi: apiReady(),
-        onRejected() { if (epoch === generation && connection.token === state.token) markTokenInvalid(); }
+        location: window.location, useApi: apiReady(), onRejected
       });
       if (epoch !== generation) return;
       // Pages cannot fetch an older Git blob. Reuse its verified config only for that same revision.
@@ -134,7 +136,7 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
       // Different config revisions can share a timestamp. Skip comparisons for scan-only updates.
       if (snapshot.source === "api" && state.head && snapshot.head !== state.head &&
           (snapshot.revision !== state.revision || snapshot.committed !== state.committed)) {
-        snapshot.order = await headOrder(fetch, connection, state.head, snapshot.head);
+        snapshot.order = await headOrder(fetch, connection, state.head, snapshot.head, onRejected);
         if (epoch !== generation || state.editing) return;
       }
       accept(snapshot);
@@ -147,7 +149,8 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
         reading = false;
         state.loading = false;
         schedulePoll();
-        if (!state.editing) renderApp();
+        if (state.editing) state.refreshAfterEdit = true;
+        else renderApp();
       }
     }
   }
@@ -162,6 +165,7 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
   function refresh() {
     if (sampleName || reading || state.busy) return;
     if (state.editing) {
+      state.refreshAfterEdit = true;
       schedulePoll();
       return;
     }
@@ -170,6 +174,8 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
 
   async function runEdit(scope, mutate, message, onDone) {
     if (state.busy || (state.editing && scope === "tracked") || !requireConnected()) return;
+    let resumeRead = false;
+    if (reading && state.editing) state.refreshAfterEdit = true;
     ++generation;
     reading = false;
     cancelPoll();
@@ -193,17 +199,20 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
           error: false, configError: false, fromApi: !sampleName
         });
       } else {
+        resumeRead = state.refreshAfterEdit;
         state.notice = {kind: "info", text: "Nothing changed."};
       }
       state.config = result.config;
       if (onDone) onDone(result);
     } catch (error) {
-      state.notice = {kind: "error", text: "Couldn't save. " + (error.message || "Try again.")};
+      if (state.editing) state.refreshAfterEdit = true;
+      state.notice = {kind: "error", draft: state.editing, text: "Couldn't save. " + (error.message || "Try again.")};
     } finally {
       state.busy = false;
       schedulePoll();
       renderApp();
     }
+    if (resumeRead) return refresh();
   }
 
   return {load, refresh, runEdit};

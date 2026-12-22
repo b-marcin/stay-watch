@@ -60,6 +60,7 @@ export function mount(window) {
     openTrip: {},
     compare: new Map(),
     editing: null,
+    refreshAfterEdit: false,
     draft: null,
     confirmDelete: null,
     busy: false,
@@ -196,6 +197,7 @@ export function mount(window) {
   }
 
   function endEdit() {
+    state.refreshAfterEdit = false;
     state.creating = null;
     state.editing = null;
     state.draft = null;
@@ -204,8 +206,11 @@ export function mount(window) {
 
   function closeEditor() {
     if (state.busy) return;
+    const reload = state.refreshAfterEdit;
+    if (state.notice?.draft) state.notice = null;
     endEdit();
     renderApp();
+    if (reload) return refresh();
   }
 
   function saveEditor() {
@@ -249,8 +254,8 @@ export function mount(window) {
     });
     editButton.addEventListener("click", function () {
       if (!requireConnected()) return;
-      if (state.editing === cfg.id) closeEditor();
-      else openEditor(cfg.id);
+      if (state.editing === cfg.id) return closeEditor();
+      openEditor(cfg.id);
     });
     section.appendChild(el("div", { class: "search-head" }, [
       el("h2", { text: name }),
@@ -377,6 +382,7 @@ export function mount(window) {
 
   function renderApp() {
     renderedDay = todayIso(nowMs());
+    hideTip();
     disconnectObservers();
     syncControls();
     var focusKey = document.activeElement && document.activeElement.getAttribute ? document.activeElement.getAttribute("data-focus") : null;
