@@ -3,8 +3,9 @@ from __future__ import annotations
 from datetime import date
 
 from stay_watch.model import AlertHit, Catalog, Search, Stay, StayResult
-from stay_watch.rank import priced_results
+from stay_watch.rank import per_night, priced_results
 
+_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -40,11 +41,8 @@ def format_pln(grosze: int) -> str:
 
 
 def format_stay(stay: Stay) -> str:
-    weekdays = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-    months = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-    def one(day) -> str:
-        return f"{weekdays[day.weekday()]} {day.day} {months[day.month - 1]}"
+    def one(day: date) -> str:
+        return f"{_WEEKDAYS[day.weekday()]} {day.day} {_MONTHS[day.month - 1]}"
 
     return f"{one(stay.check_in)} → {one(stay.check_out)}"
 
@@ -79,7 +77,7 @@ def render_table(results: list[StayResult], catalog: Catalog, top: int | None) -
             continue
         offer, room, meal, cancel = describe(result, catalog)
         total = format_pln(result.best.price)
-        each = format_pln(result.best.price // result.stay.nights)
+        each = format_pln(per_night(result.best.price, result.stay.nights))
         lines.append(f"{when:<24} {result.stay.nights:<7} {total:<12} {each:<10} {room}; {meal}; {offer}; {cancel}")
     return "\n".join(lines) + "\n"
 
@@ -95,14 +93,8 @@ def alert_subject(hits: list[AlertHit], searches: dict[str, Search]) -> str:
     lead = ordered[0]
     when = format_stay(lead.stay_result.stay)
     price = format_pln(lead.stay_result.best.price)
-    unders: list[int] = []
-    for hit in ordered:
-        alert = searches[hit.search_id].alert
-        if alert is None:
-            unders = []
-            break
-        unders.append(alert.under)
-    if unders and all(amount == unders[0] for amount in unders):
-        return f"{count} {noun} under {format_pln(unders[0])}: {when} {price}"
+    limits = {searches[hit.search_id].alert.under for hit in ordered}
+    if len(limits) == 1:
+        return f"{count} {noun} under {format_pln(*limits)}: {when} {price}"
     label = "stay alert" if count == 1 else "stay alerts"
     return f"{count} {label}: {when} {price}"

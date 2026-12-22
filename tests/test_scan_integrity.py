@@ -7,9 +7,9 @@ import pytest
 
 from stay_watch import cli
 from stay_watch.config import WatchConfig
-from stay_watch.model import tracked_id
+from stay_watch.model import history_group, tracked_id
 from stay_watch.service import RecordedFailure, execute_scan, record_failure
-from stay_watch.store import Store, StoreError, history_group
+from stay_watch.store import Store, StoreError
 from tests.test_delivery_state import FOUND, NOW, SEARCH, SECRETS, Quotes, saved, scan, trip
 from tests.support import make_alert, make_search
 
@@ -33,7 +33,7 @@ def test_failed_notice_receipt_is_one_attempt(tmp_path, monkeypatch, mail):
         original(*args, **kwargs)
 
     monkeypatch.setattr(store, "save_state", fail_ack)
-    monkeypatch.setattr(cli, "Store", lambda *args: store)
+    monkeypatch.setattr(cli, "Store", lambda *args, **options: store)
     monkeypatch.setattr(cli, "load_secrets", lambda: SECRETS)
     monkeypatch.setattr(cli, "_client", lambda *args: Quotes(None))
     monkeypatch.setattr(cli, "load_watch", lambda path: WatchConfig((make_search(),), ()))
@@ -106,10 +106,12 @@ def test_accepted_alert_is_not_replayed_when_receipt_fails(tmp_path, mail):
 @pytest.mark.parametrize("name,bad", [
     ("state", {"alerts_sent": {"s": [100]}}),
     ("state", {"alerts_sent": {"s": {FOUND.key: False}}}),
+    ("state", {"alerts_sent": {"s": {"below:120000": {FOUND.key: 90_000}}}}),
     ("state", {"failure_notice_pending": "false"}),
     ("state", {"unconfirmed_notice": 12}),
     ("latest", None),
     ("latest", {"searches": [{"stays": [None]}]}),
+    ("latest", {"scanned_at": NOW.isoformat(), "searches": [], "tracked": []}),
     ("history", []),
     ("history", {"party": {FOUND.key: [["bad date", 99000, None, None]]}}),
     ("history", {"party": {FOUND.key: [["t"]]}}),
@@ -127,6 +129,16 @@ def test_bad_buckets_cannot_be_erased(tmp_path, mail, name, bad):
     assert not mail
 
 
+def test_muting_or_removing_a_search_forgets_its_emails_and_past_stays_expire(tmp_path, mail):
+    store = saved(tmp_path)
+    past, today = "2026-11-08_2026-11-10", "2026-11-09_2026-11-11"
+    ledger = {past: 700, today: 800, FOUND.key: 900}
+    store.save_state({"alerts_sent": {"s": ledger, "quiet": ledger, "gone": ledger}})
+    active = replace(SEARCH, alert=make_alert(under=1))
+    scan(tmp_path, 100_000, WatchConfig((active, replace(active, id="quiet", alert=None)), ()))
+    assert store.load_state()["alerts_sent"] == {"s": {today: 800, FOUND.key: 900}}
+
+
 def test_filter_and_code_lists_cannot_alias():
     assert history_group(2, (), ("A,B",)) != history_group(2, (), ("A", "B"))
     assert history_group(2, ("A;offers=B",)) != history_group(2, ("A",), ("B;offers=",))
@@ -139,17 +151,6 @@ def test_tracked_low_excludes_prices_seen_before_tracking(tmp_path, mail):
     scan(tmp_path, 60_000, now=NOW - timedelta(hours=1))
     scan(tmp_path, 90_000, WatchConfig((SEARCH,), (trip(),)))
     assert saved(tmp_path).load_latest()["tracked"][0]["lowest_seen"] == 90_000
-
-
-def test_legacy_first_price_does_not_follow_a_restarted_trip(tmp_path, mail):
-    original = trip()
-    scan(tmp_path, 60_000, WatchConfig((), (original,)))
-    store = saved(tmp_path)
-    store.save_state({"tracked": {original.id: {"first_price": 60_000, "last_seen_price": 60_000}}})
-    restarted = replace(original, added=original.added + timedelta(days=1))
-    scan(tmp_path, 90_000, WatchConfig((), (restarted,)), NOW + timedelta(days=1))
-    row = store.load_latest()["tracked"][0]
-    assert row["first_price"] == row["lowest_seen"] == 90_000
 
 
 @pytest.mark.parametrize("terms", [None, "  , "])
@@ -241,7 +242,7 @@ def test_muting_an_alert_cannot_clear_a_missing_delivery_receipt(tmp_path, mail)
     assert saved(tmp_path).load_state()["unconfirmed_alerts"]["s"][FOUND.key] == 90_000
     scan(tmp_path, 85_000, active)
     assert len(mail) == 1
-    assert "unconfirmed_alerts" not in saved(tmp_path).load_state()
+    assert saved(tmp_path).load_state()["unconfirmed_alerts"] == {}
 
 
 def test_an_uncertain_drop_cannot_supply_the_baseline_for_another_email(tmp_path, mail):
@@ -277,7 +278,7 @@ def test_restoring_a_removed_search_does_not_replay_uncertain_mail(tmp_path, mai
     assert not mail
     assert saved(tmp_path).load_state()["unconfirmed_alerts"]["s"][FOUND.key] == 90_000
     scan(tmp_path, None, empty, NOW + timedelta(days=30))
-    assert not saved(tmp_path).load_state().get("unconfirmed_alerts")
+    assert saved(tmp_path).load_state()["unconfirmed_alerts"] == {}
 
 
 def test_a_rejected_message_does_not_turn_published_prices_into_an_outage(tmp_path, monkeypatch):
@@ -285,7 +286,7 @@ def test_a_rejected_message_does_not_turn_published_prices_into_an_outage(tmp_pa
 
     store = saved(tmp_path)
     config = WatchConfig((replace(SEARCH, alert=make_alert()),), ())
-    monkeypatch.setattr(cli, "Store", lambda *args: store)
+    monkeypatch.setattr(cli, "Store", lambda *args, **options: store)
     monkeypatch.setattr(cli, "load_secrets", lambda: SECRETS)
     monkeypatch.setattr(cli, "_client", lambda *args: Quotes(90_000))
     monkeypatch.setattr(cli, "load_watch", lambda path: config)
@@ -344,12 +345,11 @@ def test_untrusted_history_cannot_trigger_an_alert_or_be_republished(tmp_path, m
             rows[0][1] = 150_000
             store.save_history(history)
         else:
-            # A legacy snapshot has no digest. The earlier, higher quote is last in the file.
+            # The earlier, higher quote is last in a file whose digest is right.
             rows.append(["2026-11-09T08:30:00Z", 150_000, None, None])
             latest = store.load_latest()
-            latest.pop("history_revision")
+            latest["history_revision"] = store.save_history(history)
             store.save_latest(latest)
-            store.save_history(history)
     before = {p.name: p.read_bytes() for p in store.data.glob("*.json")}
     with pytest.raises(StoreError, match="history.json"):
         scan(tmp_path, 90_000, now=NOW + timedelta(hours=3))
@@ -365,29 +365,6 @@ def test_an_earlier_scan_cannot_append_a_price_before_its_comparison(tmp_path, m
         scan(tmp_path, 80_000, now=NOW - timedelta(hours=1))
     assert store.load_history() == original
     assert not mail
-
-
-@pytest.mark.parametrize("tracked_only", [False, True])
-@pytest.mark.parametrize("damage", ["price", "time"])
-def test_legacy_history_must_agree_with_the_published_quote(tmp_path, mail, tracked_only, damage):
-    config = WatchConfig((), (trip(),)) if tracked_only else WatchConfig((SEARCH,), ())
-    scan(tmp_path, 90_000, config)
-    store = saved(tmp_path)
-    latest = store.load_latest()
-    latest.pop("history_revision")
-    store.save_latest(latest)
-    history = store.load_history()
-    point = history[history_group(2, ())][FOUND.key][-1]
-    if damage == "price":
-        point[1] = 150_000
-    else:
-        point[0] = (NOW + timedelta(hours=1)).isoformat()
-    store.save_history(history)
-    with pytest.raises(StoreError, match="history.json"):
-        scan(tmp_path, 90_000, now=NOW + timedelta(hours=3))
-    assert not mail
-    assert store.load_latest() == latest
-    assert store.load_history() == history
 
 
 def test_history_order_uses_instants_across_the_autumn_clock_change(tmp_path, mail):

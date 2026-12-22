@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from email.message import EmailMessage
 
 from stay_watch.config import Secrets
-from stay_watch.notify import MailError, MailUncertain
+from stay_watch.notify import MailUncertain
 from stay_watch.store import Store
 
 
@@ -30,7 +30,7 @@ class Delivery:
         # replay guard first. Never label an unconfirmed attempt as delivered.
         intent = state.copy()
         if prices:
-            uncertain = {key: values.copy() for key, values in state.get("unconfirmed_alerts", {}).items()}
+            uncertain = {key: values.copy() for key, values in state["unconfirmed_alerts"].items()}
             for search_id, bucket in prices.items():
                 uncertain.setdefault(search_id, {}).update(bucket)
             intent["unconfirmed_alerts"] = uncertain
@@ -51,9 +51,11 @@ class Delivery:
         if prices:
             for search_id, bucket in prices.items():
                 state["alerts_sent"].setdefault(search_id, {}).update(bucket)
-                uncertain = state.get("unconfirmed_alerts", {}).get(search_id, {})
-                for key in bucket:
-                    uncertain.pop(key, None)
+            unconfirmed = {
+                search_id: {key: price for key, price in bucket.items() if key not in prices.get(search_id, {})}
+                for search_id, bucket in state["unconfirmed_alerts"].items()
+            }
+            state["unconfirmed_alerts"] = {search_id: bucket for search_id, bucket in unconfirmed.items() if bucket}
             state["alert_baselines"] = {}
         else:
             state.pop(f"{kind}_notice_pending", None)

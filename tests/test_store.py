@@ -4,7 +4,10 @@ import pytest
 
 from stay_watch.model import Catalog, OfferInfo, StayResult, TrackedTrip, tracked_id
 from stay_watch.render import describe
-from stay_watch.store import Store, build_latest, describe_quote, redact, update_history
+from stay_watch.history import advance_history
+from stay_watch.redaction import redact
+from stay_watch.snapshot import build_latest, describe_quote
+from stay_watch.store import Store
 from tests.support import make_alert, make_quote, make_search, stay
 
 
@@ -60,7 +63,7 @@ def test_store_write_redacts_before_the_file_hits_disk(tmp_path):
 
 def test_a_failed_snapshot_write_preserves_the_previous_file(tmp_path):
     store = Store(tmp_path / "docs", [])
-    original = {"searches": [], "scanned_at": "2026-11-09T10:00:00+01:00"}
+    original = {"searches": [], "scanned_at": "2026-11-09T10:00:00+01:00", "history_revision": "digest"}
     store.save_latest(original)
     with pytest.raises(UnicodeEncodeError):
         store.save_latest({"name": "\ud800"})
@@ -69,110 +72,20 @@ def test_a_failed_snapshot_write_preserves_the_previous_file(tmp_path):
 
 
 def test_history_appends_only_when_the_price_changes_and_prunes_past_stays():
-    group = "adults=2;codes="
-    current = "2026-12-04_2026-12-06"
-    past = "2026-11-01_2026-11-03"
-    history = update_history(
-        {},
-        group,
-        [
-            (current, date(2026, 12, 4), 1000, "Offer", "Room"),
-            (past, date(2026, 11, 1), 50, "Old", "Room"),
-        ],
-        "t1",
-        date(2026, 11, 9),
-    )
-    assert past not in history[group]
-    assert history[group][current] == [["t1", 1000, "Offer", "Room"]]
+    start = datetime(2026, 11, 9, 10, 0, tzinfo=timezone(timedelta(hours=1)))
+    current, past = "2026-12-04_2026-12-06", "2026-11-01_2026-11-03"
 
-    history = update_history(
-        history,
-        group,
-        [(current, date(2026, 12, 4), 1000, "Offer", "Room")],
-        "t2",
-        date(2026, 11, 9),
-    )
-    assert len(history[group][current]) == 1
+    def observed(key, price):
+        return {"group": {key: (key, date.fromisoformat(key[:10]), price, "Offer", "Room")}}
 
-    history = update_history(
-        history,
-        group,
-        [(current, date(2026, 12, 4), 900, "Offer", "Room")],
-        "t3",
-        date(2026, 11, 9),
-    )
-    assert [row[1] for row in history[group][current]] == [1000, 900]
-
-    history = update_history(history, group, [], "t4", date(2026, 12, 5))
-    assert current not in history.get(group, {})
-
-
-def test_save_state_drops_past_stays_removed_searches_and_searches_without_an_alert(tmp_path):
-    search = make_search(id="winter", alert=make_alert(under=10_000))
-    quiet = make_search(id="quiet", alert=None)
-    store = Store(tmp_path / "docs", [])
-    store.save_state(
-        {
-            "consecutive_failures": 2,
-            "alerts_sent": {
-                "winter": {
-                    "2026-12-04_2026-12-06": 900,
-                    "2026-11-09_2026-11-11": 800,
-                    "2026-10-01_2026-10-03": 700,
-                    "not-a-date": 1,
-                },
-                "quiet": {"2026-12-04_2026-12-06": 500},
-                "gone": {"2026-12-04_2026-12-06": 400},
-            },
-        },
-        today=date(2026, 11, 9),
-        searches=[search, quiet],
-    )
-    saved = store.load_state()
-    assert saved["consecutive_failures"] == 2
-    assert "last_digest_date" not in saved
-    assert saved["alerts_sent"] == {
-        "winter": {
-            "2026-12-04_2026-12-06": 900,
-            "2026-11-09_2026-11-11": 800,
-            "not-a-date": 1,
-        }
-    }
-
-
-def test_old_alerts_sent_keeps_the_lowest_price_per_stay(tmp_path):
-    store = Store(tmp_path / "docs", [])
-    data = tmp_path / "docs" / "data"
-    data.mkdir(parents=True)
-    (data / "state.json").write_text(
-        """
-        {
-          "alerts_sent": {
-            "winter": {
-              "below:120000": {"2026-12-04_2026-12-06": 110000, "2026-12-11_2026-12-13": 90000},
-              "below_recent_lowest": {"2026-12-04_2026-12-06": 100000}
-            }
-          },
-          "last_digest_date": "2026-11-09"
-        }
-        """,
-        encoding="utf-8",
-    )
-    loaded = store.load_state()
-    assert loaded["alerts_sent"] == {
-        "winter": {
-            "2026-12-04_2026-12-06": 100000,
-            "2026-12-11_2026-12-13": 90000,
-        }
-    }
-    assert "last_digest_date" not in loaded
-
-
-def test_partly_migrated_alert_state_remembers_flat_and_per_rule_prices(tmp_path):
-    store = Store(tmp_path / "docs", [])
-    first, second = "2026-12-04_2026-12-06", "2026-12-11_2026-12-13"
-    store.save_state({"alerts_sent": {"s": {first: 80_000, second: 90_000, "discounted": {first: 85_000}}}})
-    assert store.load_state()["alerts_sent"] == {"s": {first: 80_000, second: 90_000}}
+    assert advance_history({}, observed(past, 50), start) == {}
+    history = {}
+    for hours, price in enumerate((1000, 1000, 900, None, None, 900)):
+        history = advance_history(history, observed(current, price), start + timedelta(hours=hours))
+    rows = history["group"][current]
+    assert [row[1] for row in rows] == [1000, 900, None, 900]
+    assert rows[0] == ["2026-11-09T10:00:00+01:00", 1000, "Offer", "Room"]
+    assert advance_history(history, {}, start + timedelta(days=30)) == {}
 
 
 def test_latest_carries_alert_alert_match_and_no_tracked_notify_fields():
@@ -195,7 +108,7 @@ def test_latest_carries_alert_alert_match_and_no_tracked_notify_fields():
         {},
         when,
         [(trip, matched)],
-        {trip.id: {"first_price": 120_000, "last_notified_price": 120_000}},
+        {trip.id: {"first_price": 120_000, "lowest_seen": 120_000, "last_notified_price": 120_000}},
     )
     emailed = payload["searches"][0]
     assert emailed["alert"] == {

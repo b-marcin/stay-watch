@@ -33,8 +33,7 @@ function validStay(stay) {
     configInteger(stay.nights) && nightsBetween(stay.check_in, stay.check_out) === stay.nights &&
     typeof stay.sold_out === "boolean" &&
     (stay.sold_out || stay.rooms_left == null || configInteger(stay.rooms_left)) &&
-    (stay.sold_out ? stay.price === null && !stay.alert_match : price(stay.price) && stay.per_night === Math.floor(stay.price / stay.nights)) &&
-    (!hasOwn(stay, "alert_match") || typeof stay.alert_match === "boolean");
+    (stay.sold_out ? stay.price === null : price(stay.price) && stay.per_night === Math.floor(stay.price / stay.nights));
 }
 
 function validParty(row) {
@@ -46,7 +45,7 @@ function validSearch(search) {
   return validParty(search) && configDate(search.window_start) && configDate(search.window_end) &&
     configInteger(search.nights) && (search.alert === null || configAlert(search.alert)) &&
     Array.isArray(search.stays) && search.stays.every(stay => validStay(stay) &&
-      stay.nights === search.nights && search.window_start <= stay.check_in && stay.check_out <= search.window_end);
+      typeof stay.alert_match === "boolean" && !(stay.sold_out && stay.alert_match) && stay.nights === search.nights && search.window_start <= stay.check_in && stay.check_out <= search.window_end);
 }
 
 export function validSnapshot(data) {

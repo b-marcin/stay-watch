@@ -37,7 +37,7 @@ def test_alert_email_includes_the_deep_link_and_the_price():
     )
     from stay_watch.alerts import evaluate
 
-    hits, _sent = evaluate(search, [StayResult(found, quote, 1)], {found.key: None}, {})
+    hits = evaluate(search, [StayResult(found, quote, 1)], {found.key: None}, {}, {})
     message = build_alert_message(secrets, hits, {search.id: search}, catalog)
     plain = message.get_body(preferencelist=("plain",)).get_content()
     assert message["Subject"] == "1 stay under 1 300 zł: Fri 4 Dec → Sun 6 Dec 1 270 zł"

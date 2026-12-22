@@ -173,7 +173,9 @@ def test_config_push_queues_behind_the_same_scan_group():
 
 def test_scan_workflow_is_scheduled_and_does_not_print_secrets():
     text = (REPO / ".github" / "workflows" / "scan.yml").read_text(encoding="utf-8")
-    assert 'cron: "17 */3 * * *"' in text
+    assert 'cron: "17 * * * *"' in text
+    assert "needs.due.outputs.scan != 'false'" in text
+    assert "timeout-minutes: 30" in text.split("needs: due")[1]
     assert "workflow_dispatch" in text
     assert "contents: write" in text
     assert "check-public" in text

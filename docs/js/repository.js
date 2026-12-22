@@ -5,10 +5,10 @@ import {
   configHash
 } from "./snapshot.js";
 
-export const TOKEN_PATTERN = /^github_pat_[A-Za-z0-9_]{20,255}$/;
-export const REPO_PATTERN = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+const TOKEN_PATTERN = /^github_pat_[A-Za-z0-9_]{20,255}$/;
+const REPO_PATTERN = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 /* The three published files, relative to docs/. Pages reads them at the same paths under the site root. */
-export const API_COPY_PATHS = { latest: "data/latest.json", history: "data/history.json", config: "config.json" };
+const API_COPY_PATHS = { latest: "data/latest.json", history: "data/history.json", config: "config.json" };
 /* owner/repo from a GitHub Pages address: https://owner.github.io/repo/ gives owner/repo. */
 export function repoFromLocation(hostname, pathname) {
   var m = /^([A-Za-z0-9-]+)\.github\.io$/i.exec(hostname || "");
@@ -41,23 +41,23 @@ export function ghErrorText(status) {
   return "GitHub returned " + status + ".";
 }
 
-export function ghContentsUrl(repo, path) {
+function ghContentsUrl(repo, path) {
   return github + repo + "/contents/docs/" + path;
 }
 
 /* Headers for reading a file's raw content through the API. Only the token and the raw media type. */
-export function ghRawHeaders(token) {
+function ghRawHeaders(token) {
   return { Authorization: "Bearer " + token, Accept: "application/vnd.github.raw+json" };
 }
 
-export function utf8ToBase64(text) {
+function utf8ToBase64(text) {
   var bytes = new TextEncoder().encode(text);
   var bin = "";
   for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin);
 }
 
-export function base64ToUtf8(b64) {
+function base64ToUtf8(b64) {
   var bin = atob(String(b64).replace(/\s+/g, ""));
   var bytes = new Uint8Array(bin.length);
   for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);

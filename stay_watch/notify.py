@@ -10,7 +10,7 @@ from email.message import EmailMessage
 
 from stay_watch.config import Secrets
 from stay_watch.model import AlertHit, Catalog, Search, Stay, StayResult
-from stay_watch.rank import priced_results
+from stay_watch.rank import per_night, priced_results
 from stay_watch.render import (
     alert_subject,
     describe,
@@ -19,6 +19,9 @@ from stay_watch.render import (
     ordered_hits,
     render_table,
 )
+
+
+CODE_NOTE = "Check that the booking page applies your promo codes."
 
 
 class MailError(Exception):
@@ -83,7 +86,7 @@ def build_alert_message(
         result = hit.stay_result
         offer, room, meal, cancel = describe(result, catalog)
         price = format_pln(result.best.price)
-        each = format_pln(result.best.price // result.stay.nights)
+        each = format_pln(per_night(result.best.price, result.stay.nights))
         when = format_stay(result.stay)
         link = booking_url(secrets.slug, result.stay, search.adults)
         under = format_pln(search.alert.under)
@@ -98,7 +101,7 @@ def build_alert_message(
         if hit.last_emailed is not None:
             lines.append(f"last emailed {format_pln(hit.last_emailed)}")
         if search.codes:
-            lines.append("Check that the booking page applies your promo codes.")
+            lines.append(CODE_NOTE)
         lines.append(link)
         plain_parts.append("\n".join(lines))
         remembered = ""
@@ -113,16 +116,11 @@ def build_alert_message(
             f"{html.escape(cancel)}</p>"
             f"<p>{html.escape(f'under {under}')}{remembered}</p>"
             f"<p><a href=\"{html.escape(link, quote=True)}\">Open the booking page</a></p>"
-            + ("<p>Check that the booking page applies your promo codes.</p>" if search.codes else "")
+            + (f"<p>{CODE_NOTE}</p>" if search.codes else "")
             + "</section>"
         )
     plain = "\n\n".join(plain_parts) + "\n"
-    body = (
-        "<!DOCTYPE html><html><body style=\"font-family:sans-serif;color:#1c1915\">"
-        + "".join(html_parts)
-        + "</body></html>"
-    )
-    return _message(secrets, alert_subject(hits, searches), plain, body)
+    return _message(secrets, alert_subject(hits, searches), plain, "".join(html_parts))
 
 
 def build_search_message(
@@ -140,9 +138,8 @@ def build_search_message(
         subject = "Search: no prices"
     plain_lines = [render_table(results, catalog, search.top).rstrip()]
     html_items = []
-    code_note = "Check that the booking page applies your promo codes." if search.codes else ""
-    if code_note:
-        plain_lines.append(code_note)
+    if search.codes:
+        plain_lines.append(CODE_NOTE)
     for result in visible:
         if result.best is None:
             html_items.append(f"<li>{html.escape(format_stay(result.stay))} — sold out</li>")
@@ -159,41 +156,29 @@ def build_search_message(
         )
     plain = "\n".join(plain_lines) + "\n"
     listing = "<ul>" + "".join(html_items) + "</ul>" if html_items else f"<p>{html.escape(plain_lines[0])}</p>"
-    body = (
-        "<!DOCTYPE html><html><body style=\"font-family:sans-serif;color:#1c1915\">"
-        + (f"<p>{code_note}</p>" if code_note else "")
-        + listing + "</body></html>"
-    )
-    return _message(secrets, subject, plain, body)
+    return _message(secrets, subject, plain, (f"<p>{CODE_NOTE}</p>" if search.codes else "") + listing)
 
 
 def build_failure_message(secrets: Secrets, count: int, reason: str) -> EmailMessage:
     plain = f"The watcher failed {count} times in a row.\n\n{reason}\n"
-    body = (
-        "<!DOCTYPE html><html><body style=\"font-family:sans-serif;color:#1c1915\">"
-        f"<p>The watcher failed {count} times in a row.</p>"
-        f"<p>{html.escape(reason)}</p></body></html>"
-    )
+    body = f"<p>The watcher failed {count} times in a row.</p><p>{html.escape(reason)}</p>"
     return _message(secrets, "Stay Watch is failing", plain, body)
 
 
 def build_recovered_message(secrets: Secrets) -> EmailMessage:
     plain = "The watcher completed a scan after earlier failures.\n"
-    body = (
-        "<!DOCTYPE html><html><body style=\"font-family:sans-serif;color:#1c1915\">"
-        "<p>The watcher completed a scan after earlier failures.</p></body></html>"
-    )
-    return _message(secrets, "Stay Watch recovered", plain, body)
+    return _message(secrets, "Stay Watch recovered", plain, "<p>The watcher completed a scan after earlier failures.</p>")
 
 
-def _message(secrets: Secrets, subject: str, plain: str, html_body: str) -> EmailMessage:
+def _message(secrets: Secrets, subject: str, plain: str, body: str) -> EmailMessage:
     message = EmailMessage()
     message["Subject"] = " ".join(subject.split())
     sender = secrets.smtp_user or secrets.alert_to or "stay-watch"
     message["From"] = sender
     message["To"] = secrets.alert_to or secrets.smtp_user or ""
     message.set_content(plain)
-    message.add_alternative(html_body, subtype="html")
+    page = f'<!DOCTYPE html><html><body style="font-family:sans-serif;color:#1c1915">{body}</body></html>'
+    message.add_alternative(page, subtype="html")
     return message
 
 

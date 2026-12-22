@@ -8,7 +8,7 @@ const unavailable = require('./fixtures/unavailable-terms.json');
 function stay(day, price, extra = {}) {
   const check_in = '2026-12-' + day, check_out = '2026-12-' + (day + 2);
   return { key: check_in + '_' + check_out, check_in, check_out, price, per_night: Math.floor(price / 2),
-    nights: 2, sold_out: false, room_name: 'Standard', meal_plan: 'Breakfast',
+    nights: 2, sold_out: false, alert_match: false, room_name: 'Standard', meal_plan: 'Breakfast',
     offer_name: 'Basic', cancel: 'Non-refundable', ...extra };
 }
 

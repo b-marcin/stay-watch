@@ -11,10 +11,11 @@ from stay_watch.model import Catalog, Quote, Search, Stay, StayResult, TrackedTr
 from stay_watch.plan import candidate_stays
 from stay_watch.rank import rank_search, rank_stay
 from stay_watch.render import describe
-from stay_watch.store import history_group
 
 
 class QuoteSource(Protocol):
+    skipped_proposals: int
+
     def catalog(self) -> Catalog: ...
     def quotes(self, stay: Stay, adults: int, codes: tuple[str, ...]) -> list[Quote]: ...
 
@@ -66,9 +67,8 @@ def observations(scan: Scan) -> dict[str, dict]:
             bucket[key] = (key, result.stay.check_in, result.best.price, offer, room)
 
     for search, results in scan.searches:
-        group = history_group(search.adults, search.codes, search.offer_filter, search.room_filter)
         for result in results:
-            add(group, result)
+            add(search.history_key, result)
     for trip, result in scan.tracked:
-        add(history_group(trip.adults, trip.codes), result)
+        add(trip.history_key, result)
     return groups

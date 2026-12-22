@@ -7,8 +7,8 @@ import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
-from stay_watch.store import term_pattern
 from stay_watch.publication import journal_path
+from stay_watch.redaction import term_pattern
 
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".venv", "node_modules"}
 

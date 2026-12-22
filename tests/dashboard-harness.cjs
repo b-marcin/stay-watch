@@ -51,7 +51,7 @@ class Element {
   }
 }
 
-function page(network, sample = null, host = 'owner.github.io', selectedRepo = '', now = '2026-12-11T12:00:00Z') {
+function page(network, sample = null, host = 'owner.github.io', selectedRepo = '', now = '2026-12-11T12:00:00Z', hash = '') {
   const elements = new Map();
   function get(id) {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -65,7 +65,20 @@ function page(network, sample = null, host = 'owner.github.io', selectedRepo = '
   const local = { 'stayWatch.githubToken': token, 'stayWatch.bookingSlug': 'example',
     'stayWatch.githubRepo': selectedRepo };
   const events = {};
+  const windowEvents = {};
   const observers = new Set();
+  const location = { hostname: host, pathname: '/watch/',
+                     search: '?now=' + now + (sample ? '&sample=' + sample : ''), hash };
+  const history = {
+    state: null,
+    calls: [],
+    replaceState(state, title, url) {
+      history.calls.push([state, url]);
+      const next = new URL(url, 'https://' + host + location.pathname);
+      Object.assign(location, {pathname: next.pathname, search: next.search, hash: next.hash});
+      history.state = state;
+    },
+  };
   const ctx = {
     ResizeObserver: class {
       observe() { observers.add(this); }
@@ -79,10 +92,10 @@ function page(network, sample = null, host = 'owner.github.io', selectedRepo = '
       createTextNode(value) { const node = new Element('text'); node.textContent = value; return node; },
       querySelectorAll: selector => nodes().filter(n => selector.slice(1, -1) in n.attrs),
     },
-    location: { hostname: host, pathname: '/watch/',
-                  search: '?now=' + now + (sample ? '&sample=' + sample : '') },
+    location,
+    history,
     localStorage: { getItem: key => local[key], setItem: (k,v) => { local[k] = v; }, removeItem: k => { delete local[k]; } },
-    addEventListener() {}, setInterval(fn) { events.minute = fn; },
+    addEventListener(name, fn) { (windowEvents[name] ??= []).push(fn); }, setInterval(fn) { events.minute = fn; },
     fetch: network,
   };
   get('pop').hidden = true; // Matches the initial settings dialog in index.html.
@@ -98,7 +111,11 @@ function page(network, sample = null, host = 'owner.github.io', selectedRepo = '
     input.value = value;
     input.dispatch('input');
   }
-  return {...app, get, field, fields, nodes, timers, observers, submit, type, events, local};
+  function navigate(next) {
+    location.hash = next;
+    (windowEvents.hashchange || []).forEach(fn => fn({type: 'hashchange'}));
+  }
+  return {...app, get, field, fields, nodes, timers, observers, submit, type, events, local, location, history, navigate};
 }
 
 const key = '2027-01-08_2027-01-10';

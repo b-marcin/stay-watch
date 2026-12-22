@@ -9,7 +9,8 @@ from stay_watch.alerts import evaluate
 from stay_watch.config import Secrets, WatchConfig
 from stay_watch.delivery import Delivery, RecordedFailure
 from stay_watch.guard import PublicFilesError, check_tree
-from stay_watch.model import AlertHit, Catalog, Search
+from stay_watch.history import advance_history, last_recorded_price
+from stay_watch.model import AlertHit, Search
 from stay_watch.notify import (
     MailError,
     build_alert_message,
@@ -18,21 +19,11 @@ from stay_watch.notify import (
     build_search_message,
     deliver,
 )
-from stay_watch.plan import candidate_stays
-from stay_watch.rank import rank_search
 from stay_watch.render import display_name, render_table
 from stay_watch.scan import QuoteSource, Scan, collect, observations
-from stay_watch.store import (
-    Store,
-    advance_history,
-    alert_baseline_key,
-    build_latest,
-    had_availability,
-    history_group,
-    last_recorded_price,
-    prune_alerts_sent,
-    verify_legacy_history,
-)
+from stay_watch.snapshot import build_latest
+from stay_watch.state import alert_baseline_key, prune_prices
+from stay_watch.store import Store
 from stay_watch.tracked import remember_tracked
 
 
@@ -43,45 +34,20 @@ def _alerts(scan: Scan, state: dict, history: dict) -> tuple[list[AlertHit], dic
     for search, ranked in scan.searches:
         if search.alert is None:
             continue
-        group = history_group(search.adults, search.codes, search.offer_filter, search.room_filter)
         context = alert_baseline_key(search)
-        previous = {
-            result.stay.key: last_recorded_price(history.get(group, {}).get(result.stay.key, []))
-            for result in ranked
-        }
-        uncertain = state.get("unconfirmed_alerts", {}).get(search.id, {})
+        series = history.get(search.history_key, {})
+        previous = {result.stay.key: last_recorded_price(series.get(result.stay.key, [])) for result in ranked}
+        uncertain = state["unconfirmed_alerts"].get(search.id, {})
         for key, baseline in state["alert_baselines"].get(context, {}).items():
             # An unconfirmed submission may have succeeded. Require a fresh drop
             # from that observation, but keep retries for later definite rejections.
             if key not in uncertain or previous.get(key) != uncertain[key]:
                 previous[key] = baseline
-        matched, _ = evaluate(search, ranked, previous, state["alerts_sent"], uncertain)
+        matched = evaluate(search, ranked, previous, state["alerts_sent"].get(search.id, {}), uncertain)
         if search.alert.drop_pct is not None and matched:
             held[context] = {hit.stay_result.stay.key: hit.previous_price for hit in matched}
         hits.extend(matched)
     return hits, held
-
-
-def _tracked(scan: Scan, state: dict, history: dict, previous: dict | None) -> dict:
-    entries = {}
-    for trip, result in scan.tracked:
-        existing = state["tracked"].get(trip.id)
-        if existing and "added" not in existing and previous:
-            # Older state omitted the start date, but the trip card recorded it.
-            prior = next((row for row in previous.get("tracked", []) if row.get("id") == trip.id), None)
-            if prior and prior.get("added") and prior["added"] != trip.added.isoformat():
-                existing = None
-        if existing is None and trip.codes and previous:
-            # Only migrate a delimited legacy key when the old snapshot proves
-            # which codes owned it. Otherwise start a new tracking period.
-            for row in previous.get("tracked", []):
-                if (row.get("key") == trip.stay.key and row.get("adults") == trip.adults
-                        and row.get("codes") == list(trip.codes) and row.get("added") == trip.added.isoformat()):
-                    existing = state["tracked"].get(row["id"])
-                    break
-        rows = history.get(history_group(trip.adults, trip.codes), {}).get(trip.stay.key, [])
-        entries[trip.id] = remember_tracked(trip, result, existing, rows)
-    return entries
 
 
 def execute_scan(
@@ -95,10 +61,8 @@ def execute_scan(
     today = now.date()
     previous = store.load_latest()
     history = store.load_history(expected_revision=(previous or {}).get("history_revision"))
-    if previous and not previous.get("history_revision"):
-        verify_legacy_history(history, previous)
     state = store.load_state()
-    if state.get("unconfirmed_alerts") or state.get("unconfirmed_notice"):
+    if state["unconfirmed_alerts"] or state.get("unconfirmed_notice"):
         print("previous email acceptance uncertain, automatic replay suppressed")
     findings = check_tree(store.docs, secrets.terms)
     if findings:
@@ -106,8 +70,7 @@ def execute_scan(
 
     scan = collect(config, client, today)
     mail = Delivery(store, secrets, deliver)
-    seen = bool(state.get("seen_prices")) or had_availability(previous)
-    if seen and scan.suspect_empty:
+    if state["seen_prices"] and scan.suspect_empty:
         reason = "every stay returned zero proposals"
         try:
             _report_failure(store, state, mail, reason, now=now)
@@ -115,13 +78,17 @@ def execute_scan(
             raise RecordedFailure(f"{reason}, could not finish outage reporting") from exc
         raise RecordedFailure(reason)
 
-    for key in ("alerts_sent", "unconfirmed_alerts"):
-        if key in state:
-            state[key] = prune_alerts_sent(state[key], today, config.searches, keep_muted=key == "unconfirmed_alerts")
+    # Muting or removing a search forgets what it emailed, but an uncertain
+    # delivery stays guarded until check-in in case the search comes back.
+    alerting = {search.id for search in config.searches if search.alert is not None}
+    state["alerts_sent"] = prune_prices(state["alerts_sent"], today, alerting)
+    state["unconfirmed_alerts"] = prune_prices(state["unconfirmed_alerts"], today)
     hits, held = _alerts(scan, state, history)
     state["alert_baselines"] = held
-    state["seen_prices"] = seen or scan.saw_price
-    state["tracked"] = _tracked(scan, state, history, previous)
+    state["seen_prices"] = state["seen_prices"] or scan.saw_price
+    state["tracked"] = {
+        trip.id: remember_tracked(trip, result, state["tracked"].get(trip.id)) for trip, result in scan.tracked
+    }
     if state["consecutive_failures"] >= 3:
         state["recovery_notice_pending"] = True
     state.pop("failure_notice_pending", None)
@@ -149,8 +116,7 @@ def execute_scan(
     except Exception as exc:
         raise RecordedFailure("scan published, could not finish email delivery") from exc
     stay_count = sum(len(ranked) for _, ranked in scan.searches)
-    skipped = getattr(client, "skipped_proposals", 0)
-    extra = f", skipped {skipped} proposals" if skipped else ""
+    extra = f", skipped {client.skipped_proposals} proposals" if client.skipped_proposals else ""
     tracked_note = f", {len(scan.tracked)} tracked" if scan.tracked else ""
     print(f"scan ok: {len(config.searches)} searches, {stay_count} stays, {len(hits)} alerts{tracked_note}{extra}")
 
@@ -189,23 +155,19 @@ def execute_search(
     secrets: Secrets,
     client: QuoteSource,
     email: bool,
-    today: date | None = None,
+    today: date,
 ) -> None:
-    stays = candidate_stays(search, today)
-    catalog = client.catalog() if stays else Catalog({}, {})
-    quotes_by_key = {stay.key: client.quotes(stay, search.adults, search.codes) for stay in stays}
-    ranked = rank_search(search, stays, quotes_by_key, catalog)
+    scan = collect(WatchConfig((search,), ()), client, today)
+    [(_, ranked)] = scan.searches
     # Actions logs are public. Offer names contain the hotel name, and GitHub
     # only masks a secret as a whole value, so the table must not be printed.
-    if os.environ.get("GITHUB_ACTIONS"):
-        if email:
-            deliver(secrets, build_search_message(secrets, search, ranked, catalog))
-        mailed = ", emailed" if email else ""
-        print(f"search ok: {len(ranked)} stays{mailed}")
-        return
-    print(render_table(ranked, catalog, search.top), end="")
+    public_log = bool(os.environ.get("GITHUB_ACTIONS"))
+    if not public_log:
+        print(render_table(ranked, scan.catalog, search.top), end="")
     if email:
-        deliver(secrets, build_search_message(secrets, search, ranked, catalog))
+        deliver(secrets, build_search_message(secrets, search, ranked, scan.catalog))
+    if public_log:
+        print(f"search ok: {len(ranked)} stays{', emailed' if email else ''}")
 
 
 def record_failure(
