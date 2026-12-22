@@ -10,9 +10,10 @@ from pathlib import Path
 
 from stay_watch.config import load_secrets, load_watch
 from stay_watch.guard import PublicFilesError
+from stay_watch.model import history_group
 from stay_watch.profitroom import FixtureClient
 from stay_watch.service import execute_scan, execute_search
-from stay_watch.store import Store, history_group
+from stay_watch.store import Store
 from tests.support import make_search
 
 REPO = Path(__file__).resolve().parents[1]
@@ -254,6 +255,7 @@ def _empty_fixtures(tmp_path):
         json.dumps({"searches": [{"stays": [{"price": 100}]}]}),
         encoding="utf-8",
     )
+    (docs / "state.json").write_text('{"seen_prices": true}', encoding="utf-8")
     return empty, docs
 
 
@@ -337,7 +339,7 @@ def test_actions_search_marks_the_count_when_it_emails(monkeypatch, capsys):
     sent = []
     monkeypatch.setattr("stay_watch.service.deliver", lambda secrets, message: sent.append(message["Subject"]))
     secrets = load_secrets({"HOTEL_SLUG": "examplehotel", "DRY_RUN": "1", "ALERT_TO": "guest@example.com"})
-    execute_search(make_search(window_end=date(2026, 12, 8)), secrets, FixtureClient(FIXTURES), True)
+    execute_search(make_search(window_end=date(2026, 12, 8)), secrets, FixtureClient(FIXTURES), True, date(2026, 11, 9))
     assert sent
     assert capsys.readouterr().out.strip() == "search ok: 2 stays, emailed"
 
@@ -400,6 +402,8 @@ def test_past_window_finishes_with_no_stays_and_is_not_a_failure(tmp_path, capsy
     fetched = []
 
     class Client:
+        skipped_proposals = 0
+
         def catalog(self):
             raise AssertionError("an empty scan must not require the booking feed")
 

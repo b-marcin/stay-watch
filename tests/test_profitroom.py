@@ -1,6 +1,8 @@
 import json
+import socket
+import urllib.error
 from datetime import date
-from http.client import IncompleteRead
+from http.client import BadStatusLine, IncompleteRead, RemoteDisconnected
 from pathlib import Path
 
 import pytest
@@ -323,24 +325,6 @@ def test_client_fails_clearly_on_404_and_gives_up_on_500():
     assert calls.count("down") == 3
 
 
-def test_client_fetches_a_shared_stay_once():
-    calls = []
-
-    def fetcher(url):
-        calls.append(url)
-        if "availability" in url:
-            body = b'[{"occupancy": {"adults": 2, "children": []}, "proposals": []}]'
-            return HttpResult(200, body)
-        return HttpResult(200, b"[]")
-
-    client = ProfitroomClient("examplehotel", fetcher=fetcher, sleep=lambda _seconds: None)
-    client.catalog()
-    first = client.quotes(STAY, 2, ())
-    second = client.quotes(STAY, 2, ())
-    assert first == second == []
-    assert len([url for url in calls if "availability" in url]) == 1
-
-
 def test_reusing_a_client_refreshes_prices_and_skip_counts_between_scans():
     rates = iter([[_item(500), _item(price=None)], [_item(400)]])
 
@@ -356,18 +340,44 @@ def test_reusing_a_client_refreshes_prices_and_skip_counts_between_scans():
         assert client.skipped_proposals == skips
 
 
-def test_a_truncated_response_is_retried_before_parsing():
+@pytest.mark.parametrize("problem", [
+    IncompleteRead(b"[", 1),
+    BadStatusLine(""),
+    RemoteDisconnected("closed"),
+    ConnectionResetError("reset while reading"),
+    urllib.error.URLError(ConnectionResetError("reset while connecting")),
+    urllib.error.URLError(socket.gaierror("name lookup failed")),
+], ids=lambda problem: f"{type(problem).__name__}-{type(getattr(problem, 'reason', None)).__name__}")
+def test_a_dropped_connection_is_retried_wherever_it_happens(problem):
     calls = []
 
     def fetch(url):
         calls.append(url)
         if len(calls) == 1:
-            raise IncompleteRead(b"[", 1)
+            raise problem
         return HttpResult(200, b"[]")
 
     client = ProfitroomClient("examplehotel", fetcher=fetch, sleep=lambda _: None)
     assert client.quotes(STAY, 2, ()) == []
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize(("problem", "label"), [
+    (TimeoutError(), "timed out"),
+    (urllib.error.URLError(TimeoutError()), "timed out"),
+    (ConnectionResetError(), "connection failed"),
+])
+def test_a_persistent_connection_problem_is_named_after_three_tries(problem, label):
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        raise problem
+
+    client = ProfitroomClient("examplehotel", fetcher=fetch, sleep=lambda _: None)
+    with pytest.raises(ProfitroomError, match=label):
+        client.quotes(STAY, 2, ())
+    assert len(calls) == 3
 
 
 def test_badly_encoded_feed_is_a_booking_error():

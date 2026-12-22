@@ -28,38 +28,25 @@ def evaluate(
     search: Search,
     results: list[StayResult],
     previous_prices: Mapping[str, int | None],
-    sent: dict,
-    unconfirmed: Mapping[str, int] | None = None,
-) -> tuple[list[AlertHit], dict]:
-    """Return hits and the next alerts_sent map.
+    sent: Mapping[str, int],
+    unconfirmed: Mapping[str, int],
+) -> list[AlertHit]:
+    """Stays to email now.
 
-    A hit is sent only the first time, or when the price is at least
-    ``again_cheaper_by`` below the last emailed price. A rise keeps that
-    remembered price.
+    A stay repeats only when it is at least ``again_cheaper_by`` below every
+    price already emailed for it, whether or not that delivery was confirmed.
     """
-    sent = sent.copy()
     alert = search.alert
     if alert is None:
-        return [], sent
-    bucket = sent.get(search.id)
-    bucket = bucket.copy() if isinstance(bucket, dict) else {}
+        return []
     hits: list[AlertHit] = []
-    changed = False
     for result in results:
-        if result.best is None or not qualifies(alert, result, previous_prices.get(result.stay.key)):
+        key = result.stay.key
+        previous = previous_prices.get(key)
+        if not qualifies(alert, result, previous):
             continue
-        last = bucket.get(result.stay.key)
-        if isinstance(last, bool) or not isinstance(last, int):
-            last = None
         price = result.best.price
-        if last is not None and not (price < last and last - price >= alert.again_cheaper_by):
-            continue
-        uncertain = (unconfirmed or {}).get(result.stay.key)
-        if uncertain is not None and (price >= uncertain or uncertain - price < alert.again_cheaper_by):
-            continue
-        hits.append(AlertHit(search.id, result, previous_prices.get(result.stay.key), last))
-        bucket[result.stay.key] = price
-        changed = True
-    if changed:
-        sent[search.id] = bucket
-    return hits, sent
+        emailed = [prices[key] for prices in (sent, unconfirmed) if key in prices]
+        if all(price < last and last - price >= alert.again_cheaper_by for last in emailed):
+            hits.append(AlertHit(search.id, result, previous, sent.get(key)))
+    return hits

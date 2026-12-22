@@ -5,9 +5,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
-from http.client import IncompleteRead
+from http.client import HTTPException
 from pathlib import Path
 
 from stay_watch.model import Catalog, OfferInfo, Quote, Stay
@@ -19,10 +20,6 @@ ATTEMPTS = 3
 
 class ProfitroomError(Exception):
     pass
-
-
-class FeedChanged(Exception):
-    """Every fetched stay was empty after a run that still had prices."""
 
 
 @dataclass(frozen=True)
@@ -277,37 +274,50 @@ def parse_rooms(payload: object) -> dict[int, str]:
 
 
 def _is_timeout(exc: BaseException) -> bool:
-    if isinstance(exc, TimeoutError):
-        return True
-    reason = getattr(exc, "reason", None)
-    return isinstance(reason, TimeoutError)
+    # urllib wraps failures to connect, but not failures while reading.
+    return isinstance(getattr(exc, "reason", exc), TimeoutError)
 
 
-class ProfitroomClient:
+class FeedClient(ABC):
+    """Parses what a source returns. scan.collect asks for each stay once."""
+
+    skipped_proposals = 0
+
+    @abstractmethod
+    def _offers(self) -> object: ...
+
+    @abstractmethod
+    def _rooms(self) -> object: ...
+
+    @abstractmethod
+    def _availability(self, stay: Stay, adults: int, codes: tuple[str, ...]) -> object: ...
+
+    def catalog(self) -> Catalog:
+        # Every scan or one-off search starts here.
+        self.skipped_proposals = 0
+        return Catalog(parse_offers(self._offers()), parse_rooms(self._rooms()))
+
+    def quotes(self, stay: Stay, adults: int, codes: tuple[str, ...]) -> list[Quote]:
+        quotes, skipped = parse_availability(self._availability(stay, adults, codes), stay, adults)
+        self.skipped_proposals += skipped
+        return quotes
+
+
+class ProfitroomClient(FeedClient):
     def __init__(self, slug: str, fetcher=None, sleep=None):
         self.slug = slug
         self.fetcher = fetcher or urllib_fetcher
         self.sleep = sleep or time.sleep
-        self._cache: dict[tuple, list[Quote]] = {}
         self._requests = 0
-        self.skipped_proposals = 0
 
-    def catalog(self) -> Catalog:
-        # Each scan or one-off search reads its catalog before fetching stays.
-        self._cache.clear()
-        self.skipped_proposals = 0
-        offers = parse_offers(self._get_json(self._url("offers?status=1&lang=pl")))
-        rooms = parse_rooms(self._get_json(self._url("rooms?lang=pl")))
-        return Catalog(offers, rooms)
+    def _offers(self) -> object:
+        return self._get_json(self._url("offers?status=1&lang=pl"))
 
-    def quotes(self, stay: Stay, adults: int, codes: tuple[str, ...]) -> list[Quote]:
-        key = (stay.key, adults, tuple(codes))
-        if key not in self._cache:
-            payload = self._get_json(availability_url(self.slug, stay, adults, codes))
-            quotes, skipped = parse_availability(payload, stay, adults)
-            self.skipped_proposals += skipped
-            self._cache[key] = quotes
-        return self._cache[key]
+    def _rooms(self) -> object:
+        return self._get_json(self._url("rooms?lang=pl"))
+
+    def _availability(self, stay: Stay, adults: int, codes: tuple[str, ...]) -> object:
+        return self._get_json(availability_url(self.slug, stay, adults, codes))
 
     def _url(self, path: str) -> str:
         safe_slug = urllib.parse.quote(self.slug, safe="")
@@ -330,19 +340,8 @@ class ProfitroomClient:
                 self.sleep(2 ** (attempt - 1))
             try:
                 result = self.fetcher(url)
-            except IncompleteRead:
-                last = "incomplete response"
-                continue
-            except TimeoutError:
-                last = "timed out"
-                continue
-            except urllib.error.URLError as exc:
-                if _is_timeout(exc):
-                    last = "timed out"
-                    continue
-                raise ProfitroomError("could not reach the booking feed") from exc
-            except OSError:
-                last = "timed out"
+            except (OSError, HTTPException) as exc:
+                last = "timed out" if _is_timeout(exc) else "connection failed"
                 continue
             status = result.status
             if status == 429 or 500 <= status <= 599:
@@ -351,39 +350,25 @@ class ProfitroomClient:
             if status != 200:
                 raise ProfitroomError(f"booking feed returned HTTP {status}")
             return result.body
-        raise ProfitroomError(f"booking feed failed after 3 tries ({last})")
+        raise ProfitroomError(f"booking feed failed after {ATTEMPTS} tries ({last})")
 
 
-class FixtureClient:
+class FixtureClient(FeedClient):
     """Offline stand-in. Missing availability files are sold-out stays."""
 
     def __init__(self, directory: Path):
         self.directory = Path(directory)
-        offers_path = self.directory / "offers.json"
-        rooms_path = self.directory / "rooms.json"
-        if not offers_path.is_file() or not rooms_path.is_file():
-            raise ProfitroomError(f"fixtures in {self.directory} need offers.json and rooms.json")
-        self._catalog = Catalog(
-            parse_offers(json.loads(offers_path.read_text(encoding="utf-8"))),
-            parse_rooms(json.loads(rooms_path.read_text(encoding="utf-8"))),
-        )
-        self._cache: dict[tuple, list[Quote]] = {}
-        self.skipped_proposals = 0
+        self.catalog()  # Unusable fixtures are an input error, not a failed scan.
 
-    def catalog(self) -> Catalog:
-        self._cache.clear()
-        self.skipped_proposals = 0
-        return self._catalog
+    def _offers(self) -> object:
+        return self._load("offers.json")
 
-    def quotes(self, stay: Stay, adults: int, codes: tuple[str, ...]) -> list[Quote]:
-        key = (stay.key, adults, tuple(codes))
-        if key not in self._cache:
-            path = self.directory / f"availability_{stay.check_in.isoformat()}_{stay.check_out.isoformat()}.json"
-            if path.is_file():
-                payload = json.loads(path.read_text(encoding="utf-8"))
-                quotes, skipped = parse_availability(payload, stay, adults)
-                self.skipped_proposals += skipped
-                self._cache[key] = quotes
-            else:
-                self._cache[key] = []
-        return self._cache[key]
+    def _rooms(self) -> object:
+        return self._load("rooms.json")
+
+    def _availability(self, stay: Stay, adults: int, codes: tuple[str, ...]) -> object:
+        name = f"availability_{stay.key}.json"
+        return self._load(name) if (self.directory / name).is_file() else []
+
+    def _load(self, name: str) -> object:
+        return json.loads((self.directory / name).read_text(encoding="utf-8"))

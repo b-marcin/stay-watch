@@ -1,21 +1,31 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from stay_watch.model import Search, Stay
 
 
-def candidate_stays(search: Search, today: date | None = None) -> list[Stay]:
+# GitHub drops most scheduled runs, so the workflow asks every hour and this
+# spaces the scans that do start to about one every three hours.
+SCAN_SPACING = timedelta(minutes=150)
+
+
+def scan_is_due(latest: dict | None, now: datetime) -> bool:
+    """True unless a scan succeeded or failed within SCAN_SPACING."""
+    latest = latest or {}
+    attempts = [latest.get("scanned_at"), (latest.get("last_attempt") or {}).get("at")]
+    return all(now - datetime.fromisoformat(at) >= SCAN_SPACING for at in attempts if at)
+
+
+def candidate_stays(search: Search, today: date) -> list[Stay]:
     """Check-ins from the window start through window_end minus nights.
 
-    When today is set, check-ins before that Warsaw date are left out. A
-    check-in on today is kept. The booking feed rejects anything earlier.
+    Check-ins before today's Warsaw date are left out, because the booking
+    feed rejects them. A check-in on today is kept.
     window_end is the latest check-out. An empty must_include keeps every
     check-in still in range.
     """
-    start = search.window_start
-    if today is not None and today > start:
-        start = today
+    start = max(search.window_start, today)
     if not 1 <= search.nights <= (search.window_end - start).days:
         return []
     last_check_in = search.window_end - timedelta(days=search.nights)

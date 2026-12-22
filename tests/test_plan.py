@@ -1,11 +1,17 @@
-from datetime import date
+from datetime import date, datetime, timedelta
 
-from stay_watch.plan import candidate_stays
+import pytest
+
+from stay_watch.cli import main
+from stay_watch.plan import candidate_stays, scan_is_due
 from tests.support import make_search
 
 
+BEFORE = date(2026, 11, 9)
+
+
 def keys(search):
-    return [stay.key for stay in candidate_stays(search)]
+    return [stay.key for stay in candidate_stays(search, BEFORE)]
 
 
 def test_two_nights_including_saturday_are_friday_and_saturday_checkins():
@@ -71,7 +77,7 @@ def test_a_window_that_is_already_over_has_no_stays():
 
 
 def test_a_stay_longer_than_the_calendar_cannot_fit_in_the_window():
-    assert candidate_stays(make_search(nights=1_000_000_000)) == []
+    assert candidate_stays(make_search(nights=1_000_000_000), BEFORE) == []
 
 
 def test_empty_must_include_keeps_every_check_in():
@@ -86,3 +92,27 @@ def test_empty_must_include_keeps_every_check_in():
         "2026-12-05_2026-12-06",
         "2026-12-06_2026-12-07",
     ]
+
+
+NOON = datetime.fromisoformat("2026-12-22T12:00:00+01:00")
+
+
+@pytest.mark.parametrize(("scanned", "failed", "due"), [
+    (None, None, True),
+    (timedelta(hours=1), None, False),
+    (timedelta(hours=3), None, True),
+    (timedelta(hours=9), timedelta(hours=1), False),
+    (timedelta(hours=9), timedelta(hours=3), True),
+    (None, timedelta(hours=1), False),
+])
+def test_scheduled_scans_are_spaced_after_the_last_success_or_failure(scanned, failed, due):
+    latest = {"scanned_at": scanned and (NOON - scanned).isoformat()}
+    if failed:
+        latest["last_attempt"] = {"status": "unavailable", "at": (NOON - failed).isoformat()}
+    assert scan_is_due(latest, NOON) is due
+
+
+def test_the_due_command_writes_a_workflow_output_without_any_secret(tmp_path, capsys):
+    args = ["due", "--docs", str(tmp_path / "docs"), "--now", NOON.isoformat()]
+    assert main(args) == 0
+    assert capsys.readouterr().out == "scan=true\n"

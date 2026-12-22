@@ -9,6 +9,11 @@ from shutil import copyfile
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+
+class StoreError(Exception):
+    """A data file is unreadable, inconsistent or unsafe to publish."""
+
+
 FILES = ("state.json", "history.json", "latest.json")
 
 

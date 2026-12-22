@@ -20,9 +20,7 @@ def test_a_stay_at_or_above_under_never_qualifies():
         assert not qualifies(alert, above, previous)
         assert not qualifies(alert, result(None), previous)
     search = make_search(alert=gated)
-    hits, sent = evaluate(search, [at_limit, above], {at_limit.stay.key: previous}, {})
-    assert hits == []
-    assert sent == {}
+    assert evaluate(search, [at_limit, above], {at_limit.stay.key: previous}, {}, {}) == []
 
 
 def test_require_filters_narrow_and_a_plain_limit_does_not():
@@ -46,38 +44,27 @@ def test_require_filters_narrow_and_a_plain_limit_does_not():
     assert qualifies(dropped, result(90_000), 100_000)
 
 
-def test_again_cheaper_by_remembers_the_last_emailed_price():
-    search = make_search(alert=make_alert(under=2_000, again_cheaper_by=50))
-    key = "2026-12-04_2026-12-06"
-    sent: dict = {}
+def repeats(price, *, sent=None, unconfirmed=None, margin=50):
+    search = make_search(alert=make_alert(under=2_000, again_cheaper_by=margin))
+    key = result(price).stay.key
+    ledgers = [{} if last is None else {key: last} for last in (sent, unconfirmed)]
+    return evaluate(search, [result(price)], {key: None}, *ledgers)
 
-    def step(price, remembered):
-        nonlocal sent
-        hits, sent = evaluate(search, [result(price)], {key: None}, remembered)
-        return hits
 
-    first = step(1_100, sent)
-    assert len(first) == 1
-    assert first[0].last_emailed is None
-    assert sent[search.id][key] == 1_100
+def test_again_cheaper_by_compares_with_the_last_emailed_price():
+    [first] = repeats(1_100)
+    assert first.last_emailed is None
+    assert repeats(1_080, sent=1_100) == []
+    assert repeats(1_150, sent=1_100) == []
+    [cheaper] = repeats(1_050, sent=1_100)
+    assert cheaper.last_emailed == 1_100
 
-    assert step(1_080, sent) == []
-    assert sent[search.id][key] == 1_100
 
-    cheaper = step(1_050, sent)
-    assert len(cheaper) == 1
-    assert cheaper[0].last_emailed == 1_100
-    assert sent[search.id][key] == 1_050
-
-    assert step(1_150, sent) == []
-    assert sent[search.id][key] == 1_050
-    assert step(1_060, sent) == []
-    assert sent[search.id][key] == 1_050
-
-    again = step(1_000, sent)
-    assert len(again) == 1
-    assert again[0].last_emailed == 1_050
-    assert sent[search.id][key] == 1_000
+def test_an_unconfirmed_delivery_holds_back_a_repeat_but_is_not_reported_as_emailed():
+    assert repeats(1_080, sent=1_500, unconfirmed=1_100) == []
+    assert repeats(1_080, sent=1_100, unconfirmed=1_500) == []
+    [hit] = repeats(1_050, unconfirmed=1_100)
+    assert hit.last_emailed is None
 
 
 def test_discounted_requires_a_real_saving():
@@ -88,21 +75,10 @@ def test_discounted_requires_a_real_saving():
 
 
 def test_margin_zero_stays_silent_at_the_same_price_and_emails_one_grosz_lower():
-    search = make_search(alert=make_alert(under=2_000, again_cheaper_by=0))
-    key = "2026-12-04_2026-12-06"
-    original: dict = {}
-    _first, sent = evaluate(search, [result(1_100)], {key: None}, original)
-    assert original == {}
-    same, sent = evaluate(search, [result(1_100)], {key: None}, sent)
-    assert same == []
-    lower, sent = evaluate(search, [result(1_099)], {key: None}, sent)
-    assert len(lower) == 1
-    assert lower[0].last_emailed == 1_100
-    assert sent[search.id][key] == 1_099
+    assert repeats(1_100, sent=1_100, margin=0) == []
+    [lower] = repeats(1_099, sent=1_100, margin=0)
+    assert lower.last_emailed == 1_100
 
 
 def test_a_search_without_an_alert_sends_nothing():
-    search = make_search(alert=None)
-    hits, sent = evaluate(search, [result(1)], {}, {"other": {"2026-12-04_2026-12-06": 5}})
-    assert hits == []
-    assert sent == {"other": {"2026-12-04_2026-12-06": 5}}
+    assert evaluate(make_search(alert=None), [result(1)], {}, {}, {}) == []

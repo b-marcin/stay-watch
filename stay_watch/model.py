@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
-from urllib.parse import quote
 from datetime import date, timedelta
+from urllib.parse import quote
 
 
 @dataclass(frozen=True)
@@ -17,9 +19,6 @@ class Stay:
     @property
     def key(self) -> str:
         return f"{self.check_in.isoformat()}_{self.check_out.isoformat()}"
-
-    def covers(self, day: date) -> bool:
-        return self.check_in <= day < self.check_out
 
     def covers_weekday(self, weekday: int) -> bool:
         day = self.check_in
@@ -82,6 +81,24 @@ def tracked_id(check_in: date, check_out: date, adults: int, codes: tuple[str, .
     return base
 
 
+def history_group(
+    adults: int,
+    codes: tuple[str, ...],
+    offer_filter: tuple[str, ...] = (),
+    room_filter: tuple[str, ...] = (),
+) -> str:
+    # Keep unambiguous deployed keys. A joined list cannot distinguish one
+    # value containing a delimiter from two values. Never reuse that old series.
+    groups = (codes, offer_filter, room_filter)
+    if any(len(group) > 1 or any("," in item or ";" in item for item in group) for group in groups):
+        encoded = json.dumps([adults, *groups], separators=(",", ":")).encode()
+        return "v2:" + hashlib.sha256(encoded).hexdigest()
+    return (
+        f"adults={adults};codes={','.join(codes)};"
+        f"offers={','.join(offer_filter)};rooms={','.join(room_filter)}"
+    )
+
+
 @dataclass(frozen=True)
 class TrackedTrip:
     id: str
@@ -89,6 +106,10 @@ class TrackedTrip:
     adults: int
     codes: tuple[str, ...]
     added: date
+
+    @property
+    def history_key(self) -> str:
+        return history_group(self.adults, self.codes)
 
 
 @dataclass(frozen=True)
@@ -105,6 +126,10 @@ class Search:
     offer_filter: tuple[str, ...]
     room_filter: tuple[str, ...]
     alert: PriceAlert | None
+
+    @property
+    def history_key(self) -> str:
+        return history_group(self.adults, self.codes, self.offer_filter, self.room_filter)
 
 
 @dataclass(frozen=True)

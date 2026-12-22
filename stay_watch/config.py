@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import NoReturn
 
 from stay_watch.model import (
     PriceAlert,
@@ -46,14 +47,14 @@ CONFIG_WEEKDAYS = {name: index for index, name in enumerate(WEEKDAY_NAMES)}
 
 _SEARCH_ID = re.compile(r"[a-z0-9-]{1,40}")
 
-BUILTIN_DEFAULTS = {
+BUILTIN_OPTIONS = {
     "adults": 2,
     "nights": 2,
-    "must_include": ["sat"],
+    "must_include": frozenset({CONFIG_WEEKDAYS["sat"]}),
     "top": 3,
-    "codes": [],
-    "offers": [],
-    "rooms": [],
+    "codes": (),
+    "offers": (),
+    "rooms": (),
 }
 
 
@@ -154,7 +155,7 @@ def load_watch(path: Path) -> WatchConfig:
     defaults = _object(data.get("defaults", {}), "defaults")
     searches = _list(data.get("searches", []), "searches")
     tracked = _list(data.get("tracked", []), "tracked")
-    parsed_defaults = _parse_defaults(defaults)
+    parsed_defaults = _parse_options(defaults, BUILTIN_OPTIONS, "defaults")
     parsed_searches = tuple(
         _parse_search(item, parsed_defaults, f"searches[{index}]") for index, item in enumerate(searches)
     )
@@ -173,22 +174,19 @@ def load_watch(path: Path) -> WatchConfig:
     return WatchConfig(parsed_searches, parsed_tracked, revision)
 
 
-def _parse_defaults(raw: dict) -> dict:
-    nights = _positive_int(raw["nights"], "defaults.nights") if "nights" in raw else BUILTIN_DEFAULTS["nights"]
-    adults = _positive_int(raw["adults"], "defaults.adults") if "adults" in raw else BUILTIN_DEFAULTS["adults"]
-    top = _parse_top(raw["top"], "defaults.top") if "top" in raw else BUILTIN_DEFAULTS["top"]
-    must = _parse_must_include(raw["must_include"], "defaults.must_include") if "must_include" in raw else _parse_must_include(BUILTIN_DEFAULTS["must_include"], "defaults.must_include")
-    codes = tuple(_string_list(raw["codes"], "defaults.codes")) if "codes" in raw else ()
-    offers = tuple(_string_list(raw["offers"], "defaults.offers")) if "offers" in raw else ()
-    rooms = tuple(_string_list(raw["rooms"], "defaults.rooms")) if "rooms" in raw else ()
+def _parse_options(raw: dict, inherited: dict, path: str) -> dict:
+    """The options a search shares with defaults. A missing one is inherited."""
+    parsers = {
+        "adults": _positive_int,
+        "nights": _positive_int,
+        "must_include": _parse_must_include,
+        "top": _parse_top,
+        "codes": _texts,
+        "offers": _texts,
+        "rooms": _texts,
+    }
     return {
-        "nights": nights,
-        "adults": adults,
-        "top": top,
-        "must_include": must,
-        "codes": codes,
-        "offers": offers,
-        "rooms": rooms,
+        key: parse(raw[key], f"{path}.{key}") if key in raw else inherited[key] for key, parse in parsers.items()
     }
 
 
@@ -200,13 +198,7 @@ def _parse_search(item: object, defaults: dict, path: str) -> Search:
     end = _parse_date(raw.get("to"), f"{path}.to")
     if start >= end:
         _fail(f"{path}.to", "must be after from")
-    nights = _positive_int(raw["nights"], f"{path}.nights") if "nights" in raw else defaults["nights"]
-    adults = _positive_int(raw["adults"], f"{path}.adults") if "adults" in raw else defaults["adults"]
-    top = _parse_top(raw["top"], f"{path}.top") if "top" in raw else defaults["top"]
-    codes = tuple(_string_list(raw["codes"], f"{path}.codes")) if "codes" in raw else defaults["codes"]
-    offers = tuple(_string_list(raw["offers"], f"{path}.offers")) if "offers" in raw else defaults["offers"]
-    rooms = tuple(_string_list(raw["rooms"], f"{path}.rooms")) if "rooms" in raw else defaults["rooms"]
-    must = _parse_must_include(raw["must_include"], f"{path}.must_include") if "must_include" in raw else defaults["must_include"]
+    options = _parse_options(raw, defaults, path)
     if "alerts" in raw:
         _fail(f"{path}.alerts", "removed; use alert")
     return Search(
@@ -214,13 +206,13 @@ def _parse_search(item: object, defaults: dict, path: str) -> Search:
         name=name,
         window_start=start,
         window_end=end,
-        nights=nights,
-        must_include=must,
-        adults=adults,
-        top=top,
-        codes=codes,
-        offer_filter=offers,
-        room_filter=rooms,
+        nights=options["nights"],
+        must_include=options["must_include"],
+        adults=options["adults"],
+        top=options["top"],
+        codes=options["codes"],
+        offer_filter=options["offers"],
+        room_filter=options["rooms"],
         alert=_parse_price_alert(raw.get("alert"), f"{path}.alert"),
     )
 
@@ -234,7 +226,7 @@ def _parse_tracked(item: object, path: str) -> TrackedTrip:
     if "adults" not in raw:
         _fail(f"{path}.adults", "missing")
     adults = _positive_int(raw.get("adults"), f"{path}.adults")
-    codes = tuple(_string_list(raw["codes"], f"{path}.codes")) if "codes" in raw else ()
+    codes = _texts(raw["codes"], f"{path}.codes") if "codes" in raw else ()
     added = _parse_date(raw.get("added"), f"{path}.added")
     expected = tracked_id(check_in, check_out, adults, codes)
     # Accept a legacy id only when it was derived from these exact trip fields.
@@ -256,22 +248,14 @@ def _parse_price_alert(value: object, path: str) -> PriceAlert | None:
     raw = _object(value, path)
     if "under" not in raw:
         _fail(f"{path}.under", "missing")
-    under = _pln(raw.get("under"), f"{path}.under")
-    if "again_cheaper_by" not in raw:
-        margin = 0
-    else:
-        margin = _whole_pln(raw["again_cheaper_by"], f"{path}.again_cheaper_by", minimum=0)
-    recent_low = False
-    discounted = False
-    drop_pct = None
-    if "require" in raw:
-        require = _object(raw["require"], f"{path}.require")
-        if "recent_low" in require:
-            recent_low = _bool(require["recent_low"], f"{path}.require.recent_low")
-        if "discounted" in require:
-            discounted = _bool(require["discounted"], f"{path}.require.discounted")
-        if "drop_pct" in require and require["drop_pct"] is not None:
-            drop_pct = _percent(require["drop_pct"], f"{path}.require.drop_pct")
+    under = _whole_pln(raw["under"], f"{path}.under", minimum=1)
+    margin = _whole_pln(raw.get("again_cheaper_by", 0), f"{path}.again_cheaper_by", minimum=0)
+    require = _object(raw.get("require", {}), f"{path}.require")
+    recent_low = _bool(require.get("recent_low", False), f"{path}.require.recent_low")
+    discounted = _bool(require.get("discounted", False), f"{path}.require.discounted")
+    drop_pct = require.get("drop_pct")
+    if drop_pct is not None:
+        drop_pct = _percent(drop_pct, f"{path}.require.drop_pct")
     return PriceAlert(under, margin, recent_low, discounted, drop_pct)
 
 
@@ -323,10 +307,6 @@ def _parse_top(value: object, path: str) -> int | None:
     return value
 
 
-def _pln(value: object, path: str) -> int:
-    return _whole_pln(value, path, minimum=1)
-
-
 def _whole_pln(value: object, path: str, *, minimum: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
         _fail(path, "must be whole PLN")
@@ -351,14 +331,14 @@ def _positive_int(value: object, path: str) -> int:
     return value
 
 
-def _string_list(value: object, path: str) -> list[str]:
+def _texts(value: object, path: str) -> tuple[str, ...]:
     items = _list(value, path)
     texts: list[str] = []
     for index, entry in enumerate(items):
         if not isinstance(entry, str) or not entry.strip():
             _fail(f"{path}[{index}]", "must be text")
         texts.append(entry.strip())
-    return texts
+    return tuple(texts)
 
 
 def _object(value: object, path: str) -> dict:
@@ -373,5 +353,5 @@ def _list(value: object, path: str) -> list:
     return value
 
 
-def _fail(path: str, message: str) -> None:
+def _fail(path: str, message: str) -> NoReturn:
     raise ConfigError(f"{path}: {message}")

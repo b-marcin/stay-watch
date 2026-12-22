@@ -1,15 +1,14 @@
-import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from stay_watch.config import WatchConfig, load_secrets
-from stay_watch.model import Catalog, OfferInfo, TrackedTrip, tracked_id
+from stay_watch.model import Catalog, OfferInfo, TrackedTrip, history_group, tracked_id
 from stay_watch.notify import MailError
 from stay_watch.profitroom import parse_availability
 from stay_watch.service import RecordedFailure, execute_scan, record_failure
-from stay_watch.store import Store, StoreError, history_group
+from stay_watch.store import Store, StoreError
 from tests.support import make_alert, make_quote, make_search, stay
 
 
@@ -31,6 +30,8 @@ SECRETS = load_secrets(
 
 
 class Quotes:
+    skipped_proposals = 0
+
     def __init__(self, price):
         self.price = price
 
@@ -277,38 +278,6 @@ def test_tracked_first_price_survives_a_failed_search_email(tmp_path, mailbox, f
     assert row["first_price"] == first_price
     assert row["price"] == 80_000
     assert len(mailbox.messages) == 1
-
-
-def test_old_shape_alerts_sent_does_not_reemail_the_same_price(tmp_path, mailbox):
-    data = tmp_path / "docs" / "data"
-    data.mkdir(parents=True)
-    (data / "state.json").write_text(
-        json.dumps(
-            {
-                "alerts_sent": {
-                    "s": {
-                        "below:1000000": {FOUND.key: 100_000},
-                        "discounted": {FOUND.key: 120_000},
-                    }
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
-    assert saved(tmp_path).load_state()["alerts_sent"] == {"s": {FOUND.key: 100_000}}
-
-    config = WatchConfig(
-        (make_search(window_start=FOUND.check_in, window_end=FOUND.check_out, alert=make_alert(under=1_000_000)),),
-        (),
-    )
-    scan(tmp_path, 100_000, config)
-    assert mailbox.messages == []
-    assert saved(tmp_path).load_state()["alerts_sent"][SEARCH.id][FOUND.key] == 100_000
-
-    scan(tmp_path, 90_000, config)
-    assert len(mailbox.messages) == 1
-    assert "900 zł" in plain(mailbox.messages[0])
-    assert "last emailed 1 000 zł" in plain(mailbox.messages[0])
 
 
 @pytest.mark.parametrize(

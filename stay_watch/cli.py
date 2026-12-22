@@ -12,6 +12,7 @@ from stay_watch.config import ConfigError, Secrets, load_secrets, load_watch, pa
 from stay_watch.guard import PublicFilesError, check_public
 from stay_watch.notify import MailError
 from stay_watch.model import Search
+from stay_watch.plan import scan_is_due
 from stay_watch.profitroom import FixtureClient, ProfitroomClient, ProfitroomError
 from stay_watch.service import RecordedFailure, execute_scan, execute_search, public_error, record_failure
 from stay_watch.store import Store
@@ -41,6 +42,10 @@ def main(argv: list[str] | None = None) -> int:
     search.add_argument("--fixtures", type=Path)
     search.add_argument("--now", default=None, help=argparse.SUPPRESS)
 
+    due = sub.add_parser("due", help="say whether a scheduled scan should run now")
+    due.add_argument("--docs", type=Path, default=Path("docs"))
+    due.add_argument("--now", default=None, help=argparse.SUPPRESS)
+
     check = sub.add_parser("check-public", help="fail if public files name the hotel")
     check.add_argument("--root", type=Path, default=Path("."))
 
@@ -50,6 +55,8 @@ def main(argv: list[str] | None = None) -> int:
             return _scan(args)
         if args.command == "search":
             return _search(args)
+        if args.command == "due":
+            return _due(args)
         return _check(args)
     except ConfigError as exc:
         print(exc, file=sys.stderr)
@@ -61,9 +68,7 @@ def _scan(args: argparse.Namespace) -> int:
     secrets.require_public_terms()
     config = load_watch(args.config)
     client = _client(args.fixtures, secrets)
-    store = Store(args.docs, secrets.terms)
-    if args.checkpoint_before_mail:
-        store.checkpoint = _checkpoint_before_mail
+    store = Store(args.docs, secrets.terms, checkpoint=_checkpoint_before_mail if args.checkpoint_before_mail else None)
     now = _moment(args.now)
     try:
         execute_scan(config, secrets, store, client, now)
@@ -112,6 +117,12 @@ def _search(args: argparse.Namespace) -> int:
     except Exception as exc:
         print(f"search failed: {public_error(exc, secrets.slug)}", file=sys.stderr)
         return 1
+    return 0
+
+
+def _due(args: argparse.Namespace) -> int:
+    due = scan_is_due(Store(args.docs, ()).load_latest(), _moment(args.now))
+    print(f"scan={str(due).lower()}")
     return 0
 
 

@@ -10,7 +10,7 @@ Before real submission, the scanner persists `unconfirmed_alerts` in the same fo
 
 To reconcile an uncertain delivery, first check the mailbox and suspend concurrent scans. For a confirmed price message, record the accepted price in `alerts_sent` and remove that stay from `unconfirmed_alerts`. For a confirmed notice, clear `unconfirmed_notice`. If you know a message was never submitted, remove only its guard and restore the corresponding pending notice flag when still relevant. Preserve any `alert_baselines` needed for a failed percentage-drop retry. Leave uncertain attempts alone until verified.
 
-`alerts_sent` is `{ "<search_id>": { "<stay_key>": <last emailed price in grosze> } }`. A stay is emailed again only when its new price is strictly lower than that remembered price by at least `again_cheaper_by`. An older file that still nests prices under rule ids is read by keeping the lowest price stored for each stay. `last_digest_date` is gone. There is no weekly digest. Tracked-trip state keeps `added`, `first_price`, `last_seen_price` and `lowest_seen`. The alert delivery key remains the search ID and dates. Changing party or filters under the same ID keeps its last accepted delivery price. A pending percentage-drop comparison applies only to its original search settings.
+`alerts_sent` is `{ "<search_id>": { "<stay_key>": <last emailed price in grosze> } }`. A stay is emailed again only when its new price is strictly lower than that remembered price by at least `again_cheaper_by`. Prices nested any deeper are rejected. There is no weekly digest. Tracked-trip state keeps `added`, `first_price`, `last_seen_price` and `lowest_seen`. The alert delivery key remains the search ID and dates. Changing party or filters under the same ID keeps its last accepted delivery price. A pending percentage-drop comparison applies only to its original search settings.
 
 ## latest.json
 
@@ -20,7 +20,7 @@ Top-level object:
 | --- | --- | --- |
 | `scanned_at` | string or null | Start time of the last successful scan in Europe/Warsaw. Null when no successful scan exists yet. |
 | `last_attempt` | optional object | A failed attempt adds `{"status":"unavailable","at":"<timestamp>"}` while retaining the last successful data. The next successful scan removes it. |
-| `history_revision` | optional string | SHA-256 of the exact published UTF-8 bytes of `history.json`, including the final newline. The dashboard also checks each available history tail against its stay. |
+| `history_revision` | string | Required once `scanned_at` is set. SHA-256 of the exact published UTF-8 bytes of `history.json`, including the final newline. The dashboard also checks each available history tail against its stay. |
 | `config_revision` | string or null | Git blob SHA of the exact config bytes used by this scan. The dashboard checks this on initial load, reload and polling. Connected reads also check the last config commit time. When the revision differs, they fetch that config blob and keep showing the scan's prices while waiting if only `tracked` has changed. Null for a scan constructed without a config file. Older snapshots can omit it. |
 | `searches` | array of objects | One entry per search in `docs/config.json`, in file order. Empty before any search is configured. |
 | `tracked` | array of objects | One entry per tracked trip whose check-in is today or later, in config order. Empty when none qualify. |
@@ -64,7 +64,7 @@ Each stay:
 | `sold_out` | boolean | | Never null. True when `price` is null. |
 | `offer_count` | number | offers | Never null. Count of distinct offers that matched the filters. 0 when nothing matched. |
 | `previous_price` | number or null | grosze | No earlier recorded price to compare with the current one. |
-| `alert_match` | boolean | | Never null. True when the stay's price passes `alert`, ignoring `again_cheaper_by`. False when the search has no alert, the stay is sold out, or a require filter fails. |
+| `alert_match` | boolean | | Never null. True when the stay's price passes `alert`, ignoring `again_cheaper_by`. False when the search has no alert, the stay is sold out, or a require filter fails. Required on every search stay. The dashboard shows this verdict and never recomputes it. |
 | `price` | number or null | grosze | No matching quote (sold out or filtered out). |
 | `per_night` | number or null | grosze | No quote. Otherwise `price` divided by nights, rounded down. |
 | `recent_lowest` | number or null | grosze | The feed had no 30-day lowest, or there is no quote. |
@@ -89,7 +89,7 @@ Each tracked trip uses the same quote fields as a stay (`sold_out`, `offer_count
 | `added` | string | date | The day the trip was tracked. |
 | `history_key` | string | | Same shape as a search history key, with empty offer and room filters. |
 | `first_price` | number or null | grosze | Price on the first scan after tracking. Null if that scan was sold out. |
-| `lowest_seen` | number or null | grosze | Lowest non-null price observed in this tracking period. Legacy records can establish the start day only. |
+| `lowest_seen` | number or null | grosze | Lowest non-null price observed in this tracking period. |
 
 Tracked trips are shown on the dashboard only. They do not send email.
 
@@ -120,4 +120,4 @@ Top-level object, `version` 2. Version 1 is rejected. Unknown keys are ignored. 
 | --- | --- |
 | `defaults` | Optional `adults`, `nights`, `must_include`, `top`, `codes`, `offers`, and `rooms` used when a search omits them. |
 | `searches` | Objects with required `id`, `from`, and `to`. `id` matches `[a-z0-9-]{1,40}` and is unique. `name` is a string or null. `to` is after `from`. `top` is a positive integer or null (every stay). `alert` is the object described above, or null. Amounts in this file are whole PLN. Absent `alert` means the search sends no email. |
-| `tracked` | One object per trip. `id` is `{check_in}_{check_out}_a{adults}`, with `_c<code>` for a single code without a hyphen. Multiple codes or one hyphenated code use `_v2_` followed by individually URI-encoded codes separated by a vertical bar. Readers accept the old hyphen-joined ID only if it matches these trip fields. The scanner migrates old prices only when the prior snapshot identifies the same trip and tracking date. `added` is the day it was tracked. Tracked trips do not send email. |
+| `tracked` | One object per trip. `id` is `{check_in}_{check_out}_a{adults}`, with `_c<code>` for a single code without a hyphen. Multiple codes or one hyphenated code use `_v2_` followed by individually URI-encoded codes separated by a vertical bar. Readers accept the old hyphen-joined ID only if it matches these trip fields. `added` is the day it was tracked. Tracked trips do not send email. |

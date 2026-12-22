@@ -75,6 +75,8 @@ def _secrets():
 
 
 class _Scripted:
+    skipped_proposals = 0
+
     def __init__(self, prices):
         self.prices = {key: list(values) for key, values in prices.items()}
         self.calls = []
@@ -139,6 +141,8 @@ def test_a_tracked_stay_that_is_also_searched_is_fetched_once(tmp_path):
     )
 
     class Counting:
+        skipped_proposals = 0
+
         def __init__(self):
             self.inner = FixtureClient(FIXTURES)
             self.calls = []
@@ -177,6 +181,8 @@ def test_past_check_in_is_dropped_from_fetch_latest_and_state(tmp_path):
     calls = []
 
     class Client:
+        skipped_proposals = 0
+
         def catalog(self):
             return FixtureClient(FIXTURES).catalog()
 
@@ -197,10 +203,12 @@ def test_past_check_in_is_dropped_from_fetch_latest_and_state(tmp_path):
 def test_tracked_trips_count_only_when_they_are_the_only_stays(tmp_path):
     data = tmp_path / "docs" / "data"
     data.mkdir(parents=True)
-    (data / "latest.json").write_text(json.dumps({"searches": [{"stays": [{"price": 100}]}]}), encoding="utf-8")
+    (data / "state.json").write_text('{"seen_prices": true}', encoding="utf-8")
     extra = [_trip_row(f"2026-12-{day:02d}", f"2026-12-{day + 2:02d}") for day in (10, 11, 12, 13, 14)]
 
     class Empty:
+        skipped_proposals = 0
+
         def catalog(self):
             return Catalog({}, {})
 

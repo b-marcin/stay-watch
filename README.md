@@ -4,7 +4,7 @@ Stay Watch checks one hotel's prices on a schedule, emails you when a stay is pr
 
 ## Edit what to watch
 
-Searches and tracked trips are edited on the dashboard. One-time setup is a fine-grained GitHub token with **Contents: read and write** on this repository only, pasted into the dashboard's settings.
+Searches and tracked trips are edited on the dashboard. One-time setup is a fine-grained GitHub token with **Contents: read and write** on this repository only, pasted into the dashboard's settings. To save the booking slug in a browser, open `https://<owner>.github.io/<repo>/#slug=your-slug` once; the part after `#` is never sent to the server, and the dashboard removes it from the address bar and says when the saved slug changed. Don't post that link publicly.
 
 **Add search** opens a draft. Cancel discards it without writing to GitHub. Save commits one change to `docs/config.json`. If two people change different fields, the dashboard merges them. If a field conflicts or another editor removed an alert you were changing, the dashboard keeps your draft open. Copy any edits you want to keep before reloading.
 
@@ -34,7 +34,7 @@ Set these Actions secrets in the repository settings. Both the scan and the publ
 
 ## Schedule and a one-off search
 
-The schedule requests a run at minute 17 of every third hour. GitHub may delay or skip a run. Scans and one-off searches share a queue so they use the booking feed one at a time.
+The schedule asks for a run at minute 17 of every hour, because GitHub drops many scheduled runs. A run that starts within two and a half hours of the last attempt stops without scanning, so prices are checked about every three hours at most. A config change or a manual run always scans. Scans and one-off searches share a queue so they use the booking feed one at a time.
 
 On a phone: open the repository, tap Actions, open Scan, tap Run workflow, leave mode on `scan`.
 
