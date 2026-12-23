@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-23T11:05:43+01:00",
+  "scanned_at": "2026-12-23T18:21:03+01:00",
   "config_revision": "c7c1ffdc2af8a9bdf78cece1e37e0d12df14f918",
   "searches": [
     {
@@ -559,25 +559,6 @@
           "alert_match": false
         },
         {
-          "key": "2027-02-13_2027-02-15",
-          "check_in": "2027-02-13",
-          "check_out": "2027-02-15",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 1,
-          "previous_price": 156200,
-          "price": 156400,
-          "per_night": 78200,
-          "recent_lowest": 155600,
-          "original": null,
-          "rooms_left": 33,
-          "offer_name": "Nocleg z obiadokolacją",
-          "room_name": "Standard Room",
-          "meal_plan": "half board",
-          "cancel": "free until 3 days before",
-          "alert_match": false
-        },
-        {
           "key": "2027-03-05_2027-03-07",
           "check_in": "2027-03-05",
           "check_out": "2027-03-07",
@@ -594,25 +575,6 @@
           "room_name": "Superior",
           "meal_plan": "breakfast",
           "cancel": "non-refundable",
-          "alert_match": false
-        },
-        {
-          "key": "2027-02-12_2027-02-14",
-          "check_in": "2027-02-12",
-          "check_out": "2027-02-14",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 1,
-          "previous_price": 161800,
-          "price": 162600,
-          "per_night": 81300,
-          "recent_lowest": 161800,
-          "original": null,
-          "rooms_left": 33,
-          "offer_name": "Nocleg z obiadokolacją",
-          "room_name": "Standard Room",
-          "meal_plan": "half board",
-          "cancel": "free until 3 days before",
           "alert_match": false
         },
         {
@@ -646,11 +608,49 @@
           "per_night": 87350,
           "recent_lowest": 165900,
           "original": null,
-          "rooms_left": 9,
+          "rooms_left": 8,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
           "cancel": "non-refundable",
+          "alert_match": false
+        },
+        {
+          "key": "2027-02-13_2027-02-15",
+          "check_in": "2027-02-13",
+          "check_out": "2027-02-15",
+          "nights": 2,
+          "sold_out": false,
+          "offer_count": 1,
+          "previous_price": 156400,
+          "price": 175800,
+          "per_night": 87900,
+          "recent_lowest": 155600,
+          "original": null,
+          "rooms_left": 33,
+          "offer_name": "Nocleg z obiadokolacją",
+          "room_name": "Standard Room",
+          "meal_plan": "half board",
+          "cancel": "free until 3 days before",
+          "alert_match": false
+        },
+        {
+          "key": "2027-02-12_2027-02-14",
+          "check_in": "2027-02-12",
+          "check_out": "2027-02-14",
+          "nights": 2,
+          "sold_out": false,
+          "offer_count": 2,
+          "previous_price": 162600,
+          "price": 195200,
+          "per_night": 97600,
+          "recent_lowest": 161800,
+          "original": null,
+          "rooms_left": 33,
+          "offer_name": "Nocleg z obiadokolacją",
+          "room_name": "Standard Room",
+          "meal_plan": "half board",
+          "cancel": "free until 3 days before",
           "alert_match": false
         },
         {
@@ -740,5 +740,5 @@
       "lowest_seen": 97900
     }
   ],
-  "history_revision": "53dfbccf26d61e55ac64414f20bcd175bd33df9e644fd47b9c385fa8cbae8b70"
+  "history_revision": "23bda2a4d245b49027a09d50af2fc678bcb4702395aafe1087f311317c2e6a98"
 }
