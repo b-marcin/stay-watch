@@ -43,6 +43,7 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
   /* A 401 from GitHub: the stored token is not accepted. Shown in the settings popover; reads go to Pages until it
      is connected again or a Test passes. */
   function markTokenInvalid() {
+    state.connection = {}; // Discard any test started before this rejection.
     state.tokenInvalid = true;
     refreshGhFields();
     setGhStatus(TOKEN_REJECTED, true);

@@ -208,6 +208,20 @@ def test_a_rejected_recovery_survives_a_single_intervening_failure(tmp_path, mai
     assert [str(message["Subject"]) for message in mailbox.messages] == ["Stay Watch recovered"]
 
 
+def test_new_outage_retires_a_rejected_recovery_during_the_first_failure_run(tmp_path, mailbox):
+    store = saved(tmp_path)
+    store.save_state({"consecutive_failures": 3})
+    mailbox.fail = True
+    with pytest.raises(MailError):
+        scan(tmp_path, 100_000)
+    mailbox.fail = False
+    for _ in range(3):
+        record_failure(store, SECRETS, OSError("feed offline"), now=NOW)
+    assert [str(message["Subject"]) for message in mailbox.messages] == ["Stay Watch is failing"]
+    scan(tmp_path, 100_000)
+    assert str(mailbox.messages[-1]["Subject"]) == "Stay Watch recovered"
+
+
 def test_returning_at_the_same_price_after_selling_out_does_not_revive_an_old_drop(tmp_path, mailbox):
     config = WatchConfig((SEARCH,), (trip(),))
     for price in (100_000, 80_000, None, 80_000):

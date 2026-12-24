@@ -80,11 +80,15 @@ function completeTrips(scannedConfig, scan) {
   return active.length === scan.tracked.length && active.every(t => sameTrip(t, findById(scan.tracked, t.id)));
 }
 
+function sameSearches(before, after) {
+  const searchesOnly = c => ({...c, tracked: undefined});
+  return sameJson(searchesOnly(before), searchesOnly(after));
+}
+
 // The part of a scan that the current config can show, or null. Tracked trips never affect
 // search results, so a scan stays usable when only they changed since its own config.
 export function displayableScan(scannedConfig, config, scan) {
-  const searchesOnly = c => ({...c, tracked: undefined});
-  if (!scan?.scanned_at || !scannedConfig || !sameJson(searchesOnly(scannedConfig), searchesOnly(config))) return null;
+  if (!scan?.scanned_at || !scannedConfig || !sameSearches(scannedConfig, config)) return null;
   const effective = effectiveConfig(config);
   const day = scan.scanned_at.slice(0, 10);
   const consistent = effective.searches.length === scan.searches.length && effective.searches.every(s => {
@@ -118,14 +122,15 @@ async function verifiedHistory(file, latest) {
   // Older scans have no digest. Never extend a contradictory or future price to the scan time.
   const matches = (group, stay) => {
     const tail = history[group]?.[stay.key]?.at(-1);
-    return !tail || (tail[1] === stay.price && Date.parse(tail[0]) <= Date.parse(latest.scanned_at));
+    if (!tail) return !latest.history_revision;
+    return tail[1] === stay.price && Date.parse(tail[0]) <= Date.parse(latest.scanned_at);
   };
   if (!latest.searches.every(s => s.stays.every(row => matches(s.history_key, row))) ||
       !latest.tracked.every(row => matches(row.history_key, row))) return null;
   return history;
 }
 
-export async function assembleSnapshot(files, sample, pending) {
+export async function assembleSnapshot(files, sample, pending, previousConfig) {
   const config = readConfig(files.config.value);
   if (!config) throw new Error("Unusable config.json");
   const revision = sample ? null : await configHash(files.config.bytes);
@@ -138,14 +143,14 @@ export async function assembleSnapshot(files, sample, pending) {
   const sameConfig = !sample && revision === scan?.config_revision;
   const scannedConfig = sameConfig ? config : readConfig(files.scannedConfig?.value);
   const fresh = scanned >= after && (!sameEdit || scanned > pending.previous);
-  const waitingForSearch = sameEdit && pending.scope?.startsWith("search|") && !fresh;
+  const searchChanged = sameEdit ? pending.waitForSearch : previousConfig && !sameSearches(previousConfig, config);
   const latest = sample ? (scan?.scanned_at ? scan : null) :
-    !waitingForSearch && scan?.scanned_at && scannedConfig && completeTrips(scannedConfig, scan)
+    (!searchChanged || fresh) && scan?.scanned_at && scannedConfig && completeTrips(scannedConfig, scan)
       ? displayableScan(scannedConfig, config, scan) : null;
   const settled = !!latest && (!!sample || (sameConfig && fresh));
   const history = latest ? await verifiedHistory(files.history, latest) : null;
   return {
-    revision, config, latest, settled, unavailable, history: history || {}, historyFailed: !!latest && !history,
+    revision, config, latest, settled, searchChanged, unavailable, history: history || {}, historyFailed: !!latest && !history,
     source: files.source, committed: files.committed, head: files.head, scanned, scannedConfig, scanFailed
   };
 }

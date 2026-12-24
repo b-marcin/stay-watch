@@ -23,7 +23,7 @@ from stay_watch.render import display_name, render_table
 from stay_watch.scan import QuoteSource, Scan, collect, observations
 from stay_watch.snapshot import build_latest
 from stay_watch.state import alert_baseline_key, prune_prices
-from stay_watch.store import Store
+from stay_watch.store import Store, StoreError
 from stay_watch.tracked import remember_tracked
 
 
@@ -196,9 +196,14 @@ def _report_failure(
         state.pop("recovery_notice_pending", None)
     with store.publishing():
         store.save_state(state)
-        latest = store.load_latest() or {"scanned_at": None, "searches": [], "tracked": []}
-        latest["last_attempt"] = {"status": "unavailable", "at": now.isoformat(timespec="seconds")}
-        store.save_latest(latest)
+        try:
+            latest = store.load_latest() or {"scanned_at": None, "searches": [], "tracked": []}
+        except StoreError:
+            # Keep the damaged snapshot intact while still counting the outage.
+            pass
+        else:
+            latest["last_attempt"] = {"status": "unavailable", "at": now.isoformat(timespec="seconds")}
+            store.save_latest(latest)
     if state.get("failure_notice_pending"):
         try:
             mail.dispatch(state, build_failure_message(mail.secrets, count, reason), kind="failure")

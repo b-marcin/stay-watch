@@ -59,6 +59,8 @@ def deliver(secrets: Secrets, message: EmailMessage) -> None:
             try:
                 smtp.send_message(message)
             except (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused, smtplib.SMTPNotSupportedError) as exc:
+                if isinstance(exc, smtplib.SMTPDataError) and not 400 <= exc.smtp_code < 600:
+                    raise MailUncertain("unexpected SMTP submission response") from exc
                 raise MailError("mail rejected by SMTP") from exc
             except OSError as exc:
                 raise MailUncertain("SMTP connection lost during submission") from exc

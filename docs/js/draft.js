@@ -156,7 +156,7 @@ export function applyDraft(config, id, draft, creating) {
   mergeFields(before, draft, current, ["name", "from", "to", "adults", "nights", "mustInclude", "top+topAll"]);
   if (draftChanged(draft, "alert")) {
     const enabled = a => !!a.under.trim();
-    if (enabled(before.alert) !== enabled(current.alert)) conflict("Alert");
+    if (enabled(before.alert) !== enabled(current.alert) && !sameJson(draft.alert, current.alert)) conflict("Alert");
     if (!enabled(draft.alert) && !sameJson(before.alert, current.alert)) conflict("Alert");
     mergeFields(before.alert, draft.alert, current.alert,
       ["under", "again", "recentLow", "discounted", "dropOn+dropPct"]);

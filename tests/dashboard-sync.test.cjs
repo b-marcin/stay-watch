@@ -336,6 +336,24 @@ test('returning to the same config bytes waits for a new scan, even across a rel
   assert.equal(app.timers.size, 0);
 });
 
+test('deleting a just-added search cannot bring back a scan from before the edits', async () => {
+  const app = await connected();
+  app.field('add').dispatch();
+  const id = app.state.editing;
+  await app.submit();
+  app.field('edit|' + id).dispatch();
+  app.field('ed|delete').dispatch();
+  await app.field('ed|delete-yes').dispatch();
+  assert.equal(app.state.pending.revision, app.repo.snapshot.config_revision);
+  await app.refresh();
+  assert.equal(booked(app), undefined);
+  assert.ok(app.state.pending);
+  app.repo.snapshot.scanned_at = '2026-12-11T12:05:00Z';
+  await app.refresh();
+  assert.ok(booked(app));
+  assert.equal(app.state.pending, null);
+});
+
 test('a scan cannot finish the wrong edit, and polling stops after ten minutes', async () => {
   const app = await connected();
   app.field('edit|s').dispatch();
@@ -617,6 +635,27 @@ test('an older token test cannot invalidate the result of a newer one', async ()
   assert.ok(app.field('edit|s'));
 });
 
+test('a late successful token test cannot undo a rejection while saving', async () => {
+  const repo = fixture(original, () => response({}, 401));
+  let release;
+  const app = page((url, opts) => {
+    if (url.endsWith('config.json') && !release) return new Promise(resolve => { release = resolve; });
+    return repo.network(url, opts);
+  });
+  await app.ready;
+  app.get('gear').dispatch();
+  const slow = app.get('ghTest').dispatch();
+  app.field('edit|s').dispatch();
+  app.type('ed|name', 'Keep');
+  await app.submit();
+  assert.equal(app.state.tokenInvalid, true);
+  release(response({}));
+  await slow;
+  assert.equal(app.state.tokenInvalid, true);
+  assert.match(app.get('ghStatus').textContent, /rejected/);
+  assert.equal(app.field('ed|name').value, 'Keep');
+});
+
 test('an older copy of the same scan cannot dismiss a known outage', async () => {
   const app = await connected();
   app.repo.snapshot.last_attempt = {at: '2026-12-11T11:00:00Z', status: 'unavailable'};
@@ -721,6 +760,75 @@ test('an older Pages scan cannot roll back settings when its own config is missi
   assert.ok(app.state.pending);
 });
 
+test('a delayed public deployment cannot roll back a settled search with an incompatible scan', async () => {
+  const repo = fixture();
+  repo.apiError = 503;
+  const app = page(repo.network);
+  await app.ready;
+  assert.ok(booked(app));
+  repo.config.searches[0].adults = 3;
+  repo.snapshot.config_revision = 'older-config';
+  repo.snapshot.scanned_at = '2026-12-11T08:00:00Z';
+  await app.refresh();
+  assert.equal(app.state.config.searches[0].adults, 2);
+  assert.match(booked(app).attrs.href, /r1_adults=2/);
+  assert.equal(app.state.pending, null);
+});
+
+test('a stale public copy cannot restore the last deleted search while it awaits a scan', async () => {
+  const repo = fixture();
+  repo.apiError = 503;
+  const app = page(repo.network);
+  await app.ready;
+  const searches = repo.config.searches;
+  repo.config.searches = [];
+  await app.refresh();
+  assert.equal(app.state.config.searches.length, 0);
+  repo.config.searches = searches;
+  await app.refresh();
+  assert.equal(app.state.config.searches.length, 0);
+  assert.ok(!booked(app));
+  repo.config.searches = [];
+  // An intervening scan still used the old list. It dates this deployment
+  // even though the results themselves cannot be shown.
+  repo.snapshot.scanned_at = '2026-12-11T11:00:00Z';
+  await app.refresh();
+  repo.config.searches = searches;
+  repo.snapshot.scanned_at = '2026-12-11T10:30:00Z';
+  await app.refresh();
+  assert.equal(app.state.config.searches.length, 0);
+  assert.ok(!booked(app));
+  repo.config.searches = [];
+  repo.snapshot.searches = [];
+  repo.snapshot.scanned_at = '2026-12-11T12:05:00Z';
+  repo.snapshot.config_revision = revision(repo.config);
+  await app.refresh();
+  assert.equal(app.state.pending, null);
+  assert.equal(app.timers.size, 0);
+});
+
+test('a fallback uses the latest known GitHub commit time for the same saved settings', async () => {
+  const app = await connected();
+  app.field('edit|s').dispatch();
+  app.type('ed|under', '1250');
+  await app.submit();
+  const {repo} = app;
+  repo.snapshot.searches[0].alert.under = 1250;
+  repo.snapshot.config_revision = revision(repo.config);
+  repo.snapshot.scanned_at = '2026-12-11T12:02:00Z';
+  repo.committed = '2026-12-11T12:10:00Z';
+  await app.refresh();
+  assert.ok(!booked(app));
+  repo.apiError = 503;
+  await app.refresh();
+  assert.ok(!booked(app));
+  assert.ok(app.state.pending);
+  repo.snapshot.scanned_at = '2026-12-11T12:15:00Z';
+  await app.refresh();
+  assert.ok(booked(app));
+  assert.equal(app.state.pending, null);
+});
+
 test('a save already made in another tab cannot be undone by intervening scan commits', async () => {
   const app = await connected();
   app.repo.config.searches[0].adults = 3;
@@ -759,6 +867,26 @@ test('a newer GitHub configuration retires booking links even when its data was 
   scanOf(app.repo, 3, '2026-12-11T11:10:00Z');
   await app.refresh();
   assert.match(booked(app).attrs.href, /r1_adults=3/);
+});
+
+test('a remote search change cannot reuse a matching scan that predates the change', async () => {
+  for (const pollFirst of [false, true]) {
+    const app = await connected();
+    const {repo} = app;
+    repo.config.searches[0].adults = 3;
+    repo.committed = '2026-12-11T11:00:00Z';
+    if (pollFirst) await app.refresh();
+    scanOf(repo, 3, '2026-12-11T10:30:00Z');
+    await app.refresh();
+    assert.ok(!booked(app));
+    assert.ok(app.state.pending);
+    await app.refresh();
+    assert.ok(!booked(app));
+    scanOf(repo, 3, '2026-12-11T11:05:00Z');
+    await app.refresh();
+    assert.match(booked(app).attrs.href, /r1_adults=3/);
+    assert.equal(app.state.pending, null);
+  }
 });
 
 test('a change discovered on save also supersedes the config initially read from Pages', async () => {
@@ -965,6 +1093,16 @@ test('a matching tail cannot legitimize a later or invalid observation hidden ea
     assert.deepEqual(app.state.history, {});
     assert.ok(booked(app));
   }
+});
+
+test('a verified history file must include a price series for every displayed stay', async () => {
+  const app = await connected();
+  app.repo.history = {group: {[key]: []}};
+  app.repo.snapshot.history_revision = createHash('sha256').update(JSON.stringify(app.repo.history)).digest('hex');
+  await app.refresh();
+  assert.equal(app.state.historyFailed, true);
+  assert.deepEqual(app.state.history, {});
+  assert.ok(booked(app));
 });
 
 test('a sold-out chart describes current availability and keeps the original summer time', async () => {

@@ -106,6 +106,23 @@ def test_nonrefundable_profile_cannot_advertise_free_cancellation():
     assert offers[1].cancel_for(2) == "non-refundable"
 
 
+def test_nonrefundable_type_tolerates_case_and_padding_like_other_feed_fields():
+    offers = parse_offers([{"id": 1, "profiles": [
+        {"profileId": 2, "type": " NonRef ", "params": {"cancelTime": 3, "cancelUnit": "days"}},
+    ]}])
+    assert offers[1].cancel_for(2) == "non-refundable"
+
+
+def test_malformed_numeric_strings_cannot_assign_another_rates_terms():
+    offers = parse_offers([{"id": 1, "profiles": [
+        {"profileId": "1_2", "params": {"cancelTime": 7, "cancelUnit": "days"}},
+        {"profileId": 12, "type": "nonref"},
+        {"profileId": 13, "params": {"cancelTime": "1_0", "cancelUnit": "days"}},
+    ]}])
+    assert offers[1].cancel_for(12) == "non-refundable"
+    assert offers[1].cancel_for(13) == "cancellation terms unavailable"
+
+
 @pytest.mark.parametrize("time, unit", [(False, "days"), (-1, "days"), ("3", " "), ("3", ["days"])])
 def test_invalid_deadlines_do_not_advertise_free_cancellation(time, unit):
     profile = {"profileId": 2, "type": "elastic", "params": {"cancelTime": time, "cancelUnit": unit}}
@@ -238,6 +255,14 @@ def test_zero_inventory_is_sold_out_and_negative_inventory_is_invalid():
     )
     best = rank_search(make_search(), [STAY], {STAY.key: quotes}, catalog)[0].best
     assert best is not None and best.price == 50_000
+    assert skipped == 1
+
+
+def test_invalid_room_count_cannot_underprice_a_valid_stay():
+    quotes, skipped = parse_availability(
+        [{"proposals": [_item(price=10, rooms="0_1"), _item(price=500, rooms="2")]}], STAY
+    )
+    assert [(q.price, q.rooms_left) for q in quotes] == [(50_000, 2)]
     assert skipped == 1
 
 
@@ -406,6 +431,21 @@ def test_badly_encoded_feed_is_a_booking_error():
     client = ProfitroomClient("examplehotel", fetcher=lambda _: HttpResult(200, b'[\xff]'))
     with pytest.raises(ProfitroomError, match="JSON"):
         client.quotes(STAY, 2, ())
+
+
+def test_numeric_json_prices_are_rounded_to_grosze_before_losing_precision(tmp_path):
+    # A binary float rounds the first total up to 900.00 and the negative one to zero.
+    payload = b'''[{"proposals":[
+        {"proposal":{"OfferID":1.0,"RoomID":2,"profileId":9,"price":899.99499999999999}},
+        {"proposal":{"OfferID":1,"RoomID":2,"profileId":9,"price":-1e-500}}
+    ]}]'''
+    for name in ("offers.json", "rooms.json"):
+        (tmp_path / name).write_bytes(b"[]")
+    (tmp_path / f"availability_{STAY.key}.json").write_bytes(payload)
+    live = ProfitroomClient("examplehotel", fetcher=lambda _: HttpResult(200, payload))
+    for client in (live, FixtureClient(tmp_path)):
+        assert [q.price for q in client.quotes(STAY, 2, ())] == [89_999]
+        assert client.skipped_proposals == 1
 
 
 def test_user_agent_is_generic(monkeypatch):

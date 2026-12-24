@@ -507,6 +507,17 @@ test('two editors removing the same alert can still merge a rename', () => {
   }
 });
 
+test('two editors adding the same alert can merge a rename without overwriting other settings', () => {
+  const draft = config.draftFromSearch(search());
+  draft.alert.under = '1200';
+  draft.name = 'Winter';
+  const current = search({alert: {under: 1200, again_cheaper_by: 50, note: 'keep'}});
+  const fresh = {version: 2, searches: [current]};
+  assert.deepEqual(config.applyDraft(fresh, current.id, draft).searches[0], {...current, name: 'Winter'});
+  current.alert.under = 1300;
+  assert.throws(() => config.applyDraft(fresh, current.id, draft), /changed elsewhere/);
+});
+
 test('edits cannot move check-out into the past even when the start date is unchanged', () => {
   const draft = config.draftFromSearch(search({from: '2026-11-01', to: '2026-11-09'}));
   assert.ok(config.checkDraft(draft, today).valid);

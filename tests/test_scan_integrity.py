@@ -42,6 +42,27 @@ def test_failed_notice_receipt_is_one_attempt(tmp_path, monkeypatch, mail):
     assert store.load_state()["consecutive_failures"] == 3
 
 
+def test_unreadable_latest_does_not_silence_outage_notifications(tmp_path, monkeypatch, mail):
+    store = saved(tmp_path)
+    store.save_state({"alerts_sent": {"s": {FOUND.key: 90_000}}})
+    path = store.data / "latest.json"
+    damaged = b'{"scanned_at":'
+    path.write_bytes(damaged)
+    monkeypatch.setattr(cli, "load_secrets", lambda: SECRETS)
+    monkeypatch.setattr(cli, "_client", lambda *args: Quotes(100_000))
+    monkeypatch.setattr(cli, "load_watch", lambda path: WatchConfig((SEARCH,), ()))
+    for count in range(1, 5):
+        assert cli.main(["scan", "--docs", str(store.docs), "--now", NOW.isoformat()]) == 1
+        assert path.read_bytes() == damaged
+        assert store.load_state()["consecutive_failures"] == count
+    assert store.load_state()["alerts_sent"]["s"][FOUND.key] == 90_000
+    assert [str(message["Subject"]) for message in mail] == ["Stay Watch is failing"]
+
+    path.unlink()
+    scan(tmp_path, 100_000)
+    assert str(mail[-1]["Subject"]) == "Stay Watch recovered"
+
+
 @pytest.mark.parametrize("method", ["save_state", "save_history", "save_latest"])
 def test_failed_publication_never_advances_prices_or_trip_memory(tmp_path, mail, method):
     scan(tmp_path, 100_000)
@@ -401,6 +422,22 @@ def test_a_matching_history_digest_cannot_legitimize_a_false_price_drop(tmp_path
     store.save_latest(latest)
     with pytest.raises(StoreError, match="history.json"):
         scan(tmp_path, 90_000, now=NOW + timedelta(hours=1))
+    assert not mail
+    assert store.load_latest() == latest
+
+
+@pytest.mark.parametrize("timestamp", [
+    (NOW + timedelta(minutes=5)).isoformat(), "2026-11-09T10:00:00+00:60", "20261109T100000+0100",
+])
+def test_a_history_point_must_be_displayable_and_not_postdate_its_scan(tmp_path, mail, timestamp):
+    scan(tmp_path, 100_000)
+    store = saved(tmp_path)
+    history, latest = store.load_history(), store.load_latest()
+    history[SEARCH.history_key][FOUND.key][-1][0] = timestamp
+    latest["history_revision"] = store.save_history(history)
+    store.save_latest(latest)
+    with pytest.raises(StoreError, match="history.json"):
+        scan(tmp_path, 80_000, now=NOW + timedelta(hours=1))
     assert not mail
     assert store.load_latest() == latest
 

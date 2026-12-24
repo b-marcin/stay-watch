@@ -95,6 +95,7 @@ def test_search_email_lists_sold_out_dates_in_both_formats_when_showing_all():
 
 @pytest.mark.parametrize(("problem", "expected"), [
     (smtplib.SMTPDataError(451, b"temporarily rejected"), MailError),
+    (smtplib.SMTPDataError(-1, b"malformed final reply"), MailUncertain),
     (smtplib.SMTPNotSupportedError("no SMTPUTF8"), MailError),
     (smtplib.SMTPServerDisconnected("lost during send"), MailUncertain),
     (None, None),

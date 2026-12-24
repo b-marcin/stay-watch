@@ -87,20 +87,24 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     // A cached Pages deployment must never roll back an API read or a just-saved draft.
     if (source === "pages" && state.revision) {
       if (state.fromApi && revision !== state.revision) throw new Error("Pages is behind GitHub.");
-      if (pending && revision !== state.revision && (scanned < previous || (latest && scanned === previous))) {
+      if (revision !== state.revision && (scanned < previous || (pending && latest && scanned === previous))) {
         throw new Error("Pages is behind the last scan.");
       }
     }
-    const waiting = !sampleName && !settled && (config.searches?.length || config.tracked?.length || pending);
+    // Removing the final search still needs a scan to retire the previous results.
+    const waiting = !sampleName && !settled &&
+      (config.searches?.length || config.tracked?.length || pending || state.latest || Number.isFinite(scanned));
     const sameRevision = pending && pending.revision === revision;
-    // A matching API read can supply the commit time omitted from a save receipt.
-    if (sameRevision && source === "api" && !pending.committed && snapshot.committed > pending.previous) {
+    // Keep the newest known commit time even if a subsequent poll falls back to Pages.
+    if (sameRevision && source === "api" && snapshot.committed > (pending.committed ?? pending.previous)) {
       pending.committed = snapshot.committed;
     }
-    // On a cold Pages load even an incompatible scan dates the deployment we already saw.
+    // Even an incompatible scan dates the Pages deployment we already saw.
     const baseline = source === "pages" && !latest && Number.isFinite(scanned) ? Math.max(previous, scanned) : previous;
+    if (sameRevision && source === "pages" && !latest) pending.previous = baseline;
     state.pending = waiting ? (sameRevision ? pending :
       beginWait("config", revision, baseline, snapshot.committed, false)) : null;
+    if (state.pending) state.pending.waitForSearch = snapshot.searchChanged && !latest;
     if (pending?.saved && !sameRevision) {
       state.notice = {kind: "info", text: "The settings changed again. Showing the latest configuration."};
     }
@@ -131,7 +135,7 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
           files.latest?.value?.config_revision === state.latest.config_revision) {
         files.scannedConfig = {value: state.scannedConfig};
       }
-      const snapshot = await assembleSnapshot(files, sampleName, state.pending);
+      const snapshot = await assembleSnapshot(files, sampleName, state.pending, state.revision && state.config);
       if (epoch !== generation || state.editing) return;
       // Different config revisions can share a timestamp. Skip comparisons for scan-only updates.
       if (snapshot.source === "api" && state.head && snapshot.head !== state.head &&
@@ -191,6 +195,8 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
         // A no-op can discover another editor's change without receiving a PUT receipt.
         if (!result.changed) state.pending.replaced = state.revision;
         const latest = displayableScan(state.config, result.config, state.latest);
+        // A deletion or a subsequent untrack can also leave a search waiting for new prices.
+        state.pending.waitForSearch = !latest;
         Object.assign(state, {
           latest, history: latest ? state.history : {}, historyFailed: !!latest && state.historyFailed,
           revision: result.revision, committed: result.committed ?? state.committed,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 
 from stay_watch.publication import StoreError
@@ -15,7 +16,10 @@ def check_in_of(stay_key: str) -> date | None:
 
 
 def valid_timestamp(value: object) -> bool:
-    if not isinstance(value, str):
+    # fromisoformat also accepts compact dates and normalizes offsets such as +00:60.
+    if not isinstance(value, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?[0-5]\d)", value
+    ):
         return False
     try:
         return datetime.fromisoformat(value).tzinfo is not None
@@ -48,10 +52,16 @@ def validate_history(history: object) -> dict:
 
 def check_last_prices(history: dict, latest: dict) -> None:
     """A matching file revision alone cannot prove the price used for a drop alert."""
+    if not valid_timestamp(latest.get("scanned_at")):
+        raise StoreError("latest.json: invalid scan time")
+    scanned_at = datetime.fromisoformat(latest["scanned_at"])
+
     def check(group: dict, stay: dict) -> None:
         rows = history.get(group.get("history_key"), {}).get(stay.get("key"))
         if not rows or rows[-1][1] != stay.get("price"):
             raise StoreError("history.json: last price does not match latest.json")
+        if datetime.fromisoformat(rows[-1][0]) > scanned_at:
+            raise StoreError("history.json: last observation is later than its scan")
 
     for search in latest.get("searches", []):
         for stay in search.get("stays", []):

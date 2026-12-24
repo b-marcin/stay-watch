@@ -67,7 +67,7 @@ def _money(value: object, field: str) -> int:
         if not isinstance(currency, str) or currency.strip().upper() != "PLN":
             raise ProfitroomError(f"{field} is not in PLN")
         value = value["amount"]
-    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal, str)):
         raise ProfitroomError(f"bad {field}")
     if isinstance(value, str) and "_" in value:
         # Decimal silently strips underscores, even in malformed amounts like "_0".
@@ -76,7 +76,7 @@ def _money(value: object, field: str) -> int:
         amount = Decimal(str(value))
         if not amount.is_finite() or amount < 0:
             raise ProfitroomError(f"bad {field}")
-        grosze = (amount * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        grosze = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) * 100
         if grosze > 2**53 - 1:  # The dashboard requires a safe integer in grosze.
             raise ProfitroomError(f"bad {field}")
         return int(grosze)
@@ -95,9 +95,13 @@ def _as_int(value: object) -> int | None:
         return None
     if isinstance(value, int):
         return value
+    if isinstance(value, Decimal):
+        if value.is_finite() and value.copy_abs() <= 2**53 - 1 and value == value.to_integral_value():
+            return int(value)
+        return None
     if isinstance(value, float):
         return int(value) if value.is_integer() else None
-    if isinstance(value, str):
+    if isinstance(value, str) and "_" not in value:
         try:
             return int(value)
         except ValueError:
@@ -218,7 +222,8 @@ def meal_plan_label(code: object) -> str:
 
 
 def cancel_label(profile: dict) -> str:
-    if profile.get("type") == "nonref":
+    kind = profile.get("type")
+    if isinstance(kind, str) and kind.strip().lower() == "nonref":
         return "non-refundable"
     params = profile.get("params")
     if isinstance(params, dict):
@@ -333,7 +338,7 @@ class ProfitroomClient(FeedClient):
     def _get_json(self, url: str) -> object:
         body = self._get(url)
         try:
-            return json.loads(body)
+            return json.loads(body, parse_float=Decimal)
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise ProfitroomError("booking feed did not return JSON") from exc
 
@@ -378,4 +383,4 @@ class FixtureClient(FeedClient):
         return self._load(name) if (self.directory / name).is_file() else []
 
     def _load(self, name: str) -> object:
-        return json.loads((self.directory / name).read_text(encoding="utf-8"))
+        return json.loads((self.directory / name).read_text(encoding="utf-8"), parse_float=Decimal)
