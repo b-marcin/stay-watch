@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-26T14:08:26+01:00",
+  "scanned_at": "2026-12-26T19:07:10+01:00",
   "config_revision": "c7c1ffdc2af8a9bdf78cece1e37e0d12df14f918",
   "searches": [
     {
@@ -551,7 +551,7 @@
           "per_night": 77650,
           "recent_lowest": 122000,
           "original": null,
-          "rooms_left": 21,
+          "rooms_left": 20,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
