@@ -173,19 +173,20 @@ def test_failed_scan_still_reaches_the_public_check_and_the_commit():
     assert "check-public" not in scan_step
     check_step = text[check_at:commit_at]
     assert "id: check" in check_step
-    assert "if:" not in check_step
+    assert "if: steps.scan.outcome == 'success' || steps.scan.outcome == 'failure'" in check_step
     assert "check-public" in check_step
     commit_step = text[commit_at:fail_at]
     assert "steps.check.outcome == 'success'" in commit_step
     assert "inputs.mode != 'search'" in commit_step
     fail_step = text[fail_at:]
-    assert "steps.scan.outcome == 'failure'" in fail_step
+    assert "steps.scan.outcome == 'failure' || steps.due.outcome == 'failure'" in fail_step
     assert "exit 1" in fail_step
 
 
 def test_push_rebases_and_retries_three_times():
     text = (REPO / ".github" / "workflows" / "scan.yml").read_text(encoding="utf-8")
-    assert "fetch-depth: 0" in text
+    assert "fetch-depth: ${{ github.event_name == 'schedule' && '1' || '0' }}" in text
+    assert text.index("git fetch --no-tags --unshallow") < text.index("name: Scan or search")
     assert "--checkpoint-before-mail" in text
     assert "queue: max" in text
     assert "bash .github/scripts/publish-data.sh" in text
@@ -211,8 +212,16 @@ def test_config_push_queues_behind_the_same_scan_group():
 def test_scan_workflow_is_scheduled_and_does_not_print_secrets():
     text = (REPO / ".github" / "workflows" / "scan.yml").read_text(encoding="utf-8")
     assert 'cron: "17 * * * *"' in text
-    assert "needs.due.outputs.scan != 'false'" in text
-    assert "timeout-minutes: 30" in text.split("needs: due")[1]
+    assert text.count("runs-on:") == 1
+    assert text.count("actions/checkout@") == text.count("actions/setup-python@") == 1
+    assert "timeout-minutes: 30" in text
+    due = text.split("id: due", 1)[1].split("- name: Fetch history", 1)[0]
+    assert "if: github.event_name == 'schedule'" in due
+    assert "continue-on-error: true" in due
+    assert "python -m stay_watch due" in due
+    guard = "steps.due.outcome != 'success' || steps.due.outputs.scan != 'false'"
+    assert f"if: github.event_name == 'schedule' && ({guard})" in text
+    assert f"if: {guard}" in text.split("id: scan", 1)[1].split("env:", 1)[0]
     assert "workflow_dispatch" in text
     assert "contents: write" in text
     assert "check-public" in text
