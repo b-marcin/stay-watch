@@ -2,7 +2,7 @@ name: scan
 
 on:
   schedule:
-    # GitHub drops most scheduled runs. Ask hourly; the due job spaces the scans.
+    # GitHub drops most scheduled runs. Ask hourly; the due step spaces the scans.
     - cron: "17 * * * *"
   push:
     branches:
@@ -52,37 +52,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  due:
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      scan: ${{ steps.due.outputs.scan }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - id: due
-        run: python -m stay_watch due >> "$GITHUB_OUTPUT"
   run:
-    needs: due
-    # A push, a manual run and a broken due check all still scan.
-    if: ${{ !cancelled() && needs.due.outputs.scan != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
-          fetch-depth: 0
+          # A scheduled check often stops without scanning. Only fetch history when needed.
+          fetch-depth: ${{ github.event_name == 'schedule' && '1' || '0' }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check scan interval
+        id: due
+        if: github.event_name == 'schedule'
+        timeout-minutes: 5
+        continue-on-error: true
+        run: python -m stay_watch due >> "$GITHUB_OUTPUT"
+      - name: Fetch history for the publication rebase
+        if: github.event_name == 'schedule' && (steps.due.outcome != 'success' || steps.due.outputs.scan != 'false')
+        run: git fetch --no-tags --unshallow origin "refs/heads/$GITHUB_REF_NAME"
       - name: Scan or search
         id: scan
+        # A push, a manual run and a broken due check all still scan.
+        if: steps.due.outcome != 'success' || steps.due.outputs.scan != 'false'
         continue-on-error: true
         env:
           HOTEL_SLUG: ${{ secrets.HOTEL_SLUG }}
@@ -113,6 +107,7 @@ jobs:
           fi
       - name: Check public files
         id: check
+        if: steps.scan.outcome == 'success' || steps.scan.outcome == 'failure'
         env:
           HOTEL_SLUG: ${{ secrets.HOTEL_SLUG }}
           HOTEL_NAME_TERMS: ${{ secrets.HOTEL_NAME_TERMS }}
@@ -123,6 +118,6 @@ jobs:
           HOTEL_SLUG: ${{ secrets.HOTEL_SLUG }}
           HOTEL_NAME_TERMS: ${{ secrets.HOTEL_NAME_TERMS }}
         run: bash .github/scripts/publish-data.sh
-      - name: Report a failed scan
-        if: steps.scan.outcome == 'failure'
+      - name: Report a failed scan or interval check
+        if: steps.scan.outcome == 'failure' || steps.due.outcome == 'failure'
         run: exit 1
