@@ -14,8 +14,9 @@ function response(data, status = 200) {
 }
 
 class Element {
-  constructor(tag = 'div') {
+  constructor(tag = 'div', document = {}) {
     this.tag = tag;
+    this.document = document;
     this.attrs = {};
     this.handlers = {};
     this.children = [];
@@ -43,7 +44,8 @@ class Element {
     assert.ok(!('disabled' in this.attrs) && !this.disabled, 'Control is disabled');
     return this.handlers[event]({ target: this, preventDefault() {}, stopPropagation() {} });
   }
-  focus() {}
+  focus() { this.document.activeElement = this; }
+  scrollIntoView() {}
   querySelectorAll(selector) { return [...this.tree()].filter(node => selector.split(', ').includes(node.tag)); }
   *tree() {
     yield this;
@@ -79,6 +81,12 @@ function page(network, sample = null, host = 'owner.github.io', selectedRepo = '
       history.state = state;
     },
   };
+  const document = {
+    addEventListener(name, fn) { events[name] = fn; }, getElementById: get,
+    createElement: tag => new Element(tag, document), createElementNS: (_, tag) => new Element(tag, document),
+    createTextNode(value) { const node = new Element('text'); node.textContent = value; return node; },
+    querySelectorAll: selector => nodes().filter(n => selector.slice(1, -1) in n.attrs),
+  };
   const ctx = {
     ResizeObserver: class {
       observe() { observers.add(this); }
@@ -86,12 +94,7 @@ function page(network, sample = null, host = 'owner.github.io', selectedRepo = '
     },
     setTimeout(fn) { timers.set(++tick, fn); return tick; },
     clearTimeout(id) { timers.delete(id); },
-    document: {
-      addEventListener(name, fn) { events[name] = fn; }, getElementById: get,
-      createElement: tag => new Element(tag), createElementNS: (_, tag) => new Element(tag),
-      createTextNode(value) { const node = new Element('text'); node.textContent = value; return node; },
-      querySelectorAll: selector => nodes().filter(n => selector.slice(1, -1) in n.attrs),
-    },
+    document,
     location,
     history,
     localStorage: { getItem: key => local[key], setItem: (k,v) => { local[k] = v; }, removeItem: k => { delete local[k]; } },
@@ -115,7 +118,7 @@ function page(network, sample = null, host = 'owner.github.io', selectedRepo = '
     location.hash = next;
     (windowEvents.hashchange || []).forEach(fn => fn({type: 'hashchange'}));
   }
-  return {...app, get, field, fields, nodes, timers, observers, submit, type, events, local, location, history, navigate};
+  return {...app, document, get, field, fields, nodes, timers, observers, submit, type, events, local, location, history, navigate};
 }
 
 const key = '2027-01-08_2027-01-10';

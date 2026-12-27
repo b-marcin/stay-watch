@@ -1,5 +1,5 @@
 import {
-  DASH, isNumber, isoOffsetMinutes, formatDayMonthTime, freshness, summarize, heatReference
+  DASH, isNumber, isoOffsetMinutes, formatDayMonthTime, freshness, summarize
 } from "./domain.js";
 import {
   clone, findById, todayIso, scanDayOf, searchName, emptyConfig, alertSummary, effectiveConfig,
@@ -60,6 +60,7 @@ export function mount(window) {
     showAll: Object.create(null),
     openTrip: {},
     compare: new Map(),
+    pick: new Map(),
     editing: null,
     refreshAfterEdit: false,
     draft: null,
@@ -141,6 +142,7 @@ export function mount(window) {
     state.openTrip = {};
     state.showAll = Object.create(null);
     state.compare.clear();
+    state.pick.clear();
     state.notice = null;
     state.latest = null;
     return load();
@@ -183,7 +185,7 @@ export function mount(window) {
     pill.setAttribute("data-tip", tip);
   }
 
-  /* focusKey is the editor control that takes focus: the name field unless the caller names another. */
+  /* focusKey is the editor control that takes focus: the From date unless the caller names another. */
   function openEditor(id, focusKey) {
     if (state.busy || (state.editing && state.editing !== id)) return;
     var search = state.creating || findById(state.config.searches, id);
@@ -193,7 +195,7 @@ export function mount(window) {
     state.draft = draftFromSearch(search, state.config.defaults);
     state.confirmDelete = null;
     renderApp();
-    var first = findByAttr("data-focus", focusKey || "ed|name");
+    var first = findByAttr("data-focus", focusKey || "ed|from");
     if (first) first.focus();
   }
 
@@ -239,7 +241,8 @@ export function mount(window) {
     openEditor(id);
   }
 
-  function searchPanel(row) {
+  /* addHere: with one or two searches, Add search sits in the first one's header. */
+  function searchPanel(row, addHere) {
     var cfg = row.cfg;
     var live = row.live;
     if (live && !sampleName) live = {...live, stays: live.stays.filter(stay => stay.check_in >= renderedDay)};
@@ -260,11 +263,6 @@ export function mount(window) {
       if (state.editing === cfg.id) return closeEditor();
       openEditor(cfg.id);
     });
-    section.appendChild(el("div", { class: "search-head" }, [
-      el("h2", { text: name }),
-      searchMeta(cfg, naming.custom),
-      canEdit() ? el("div", { class: "search-actions" }, [editButton]) : null
-    ]));
     var alertButton = el("button", {
       type: "button",
       class: "link",
@@ -281,22 +279,24 @@ export function mount(window) {
       }
       openEditor(cfg.id, "ed|under");
     });
-    section.appendChild(el("div", { class: "alert-summary" }, [
-      el("p", { class: "alert-sum", text: alertSummary(cfg.alert) }),
-      canEdit() ? alertButton : null
+    section.appendChild(el("div", { class: "search-head" }, [
+      el("h2", { text: name }),
+      searchMeta(cfg, naming.custom),
+      el("div", { class: "alert-summary" }, [
+        el("p", { class: "alert-sum", text: alertSummary(cfg.alert) }),
+        canEdit() ? alertButton : null
+      ]),
+      el("div", { class: "search-actions" }, [canEdit() ? editButton : null, addHere ? addButton() : null])
     ]));
     var status = pendingLine("search|" + cfg.id);
     if (status) section.appendChild(status);
     if (editing && state.draft) section.appendChild(editorPanel(cfg));
     if (live && Array.isArray(live.stays)) {
       var summary = summarize(live);
-      section.appendChild(kpiRow(live, summary));
+      section.appendChild(boardPanel(live, summary));
       const comparison = comparePanel(live);
       if (comparison) section.appendChild(comparison);
-      var split = el("div", { class: "split" });
-      split.appendChild(staysCard(live, summary));
-      if (live.stays.length >= 3) split.appendChild(heatCard(live, heatReference(summary)));
-      section.appendChild(split);
+      if (live.stays.length) section.appendChild(staysCard(live, summary));
     } else {
       section.appendChild(scanCard());
     }
@@ -317,17 +317,17 @@ export function mount(window) {
     ]);
   }
 
-  function addRow() {
+  function addButton() {
     var connected = canEdit();
     var button = el("button", {
       type: "button",
-      class: connected ? "btn" : "link",
+      class: connected ? "btn add" : "link",
       text: connected ? "Add search" : CONNECT_HINT,
       disabled: !!state.editing || state.configError,
       "data-focus": "add"
     });
     button.addEventListener("click", addSearchFlow);
-    return el("div", { class: "add-row" }, [button]);
+    return button;
   }
 
   function renderBanner() {
@@ -373,8 +373,9 @@ export function mount(window) {
       notes.appendChild(failed);
     }
     if (state.unavailable) {
+      const last = state.latest && Date.parse(state.latest.scanned_at);
       const status = "Latest scan unavailable. " + (state.latest
-        ? "Showing the last successful prices from " + state.latest.scanned_at + "."
+        ? "Showing the last successful prices from " + formatDayMonthTime(last, isoOffsetMinutes(state.latest.scanned_at)) + "."
         : "Awaiting a successful scan.");
       notes.appendChild(el("p", { class: "note error", role: "alert", text: status }));
     }
@@ -406,6 +407,7 @@ export function mount(window) {
       if (!rows.length) {
         if (!state.latest && !state.error) app.appendChild(emptyCard("No scans yet", "Prices appear here after the first scan."));
         else app.appendChild(emptyCard("No searches", "Add a search to start watching prices."));
+        app.appendChild(el("div", { class: "add-row" }, [addButton()]));
       } else if (rows.length > 2) {
         var current = rows[0];
         if (state.active) {
@@ -438,16 +440,18 @@ export function mount(window) {
           });
           seg.appendChild(tab);
         });
-        if (rows.length <= 6) app.appendChild(seg);
-        app.appendChild(el("label", { class: "search-picker" }, [
-          el("span", { text: "Search " + (rows.indexOf(current) + 1) + " of " + rows.length }),
-          picker
+        app.appendChild(el("div", { class: "search-nav" }, [
+          rows.length <= 6 ? seg : null,
+          el("label", { class: "search-picker" }, [
+            el("span", { text: "Search " + (rows.indexOf(current) + 1) + " of " + rows.length }),
+            picker
+          ]),
+          addButton()
         ]));
         app.appendChild(searchPanel(current));
       } else {
-        rows.forEach(function (row) { app.appendChild(searchPanel(row)); });
+        rows.forEach(function (row, i) { app.appendChild(searchPanel(row, i === 0)); });
       }
-      app.appendChild(addRow());
     }
     updatePill();
     if (focusKey) {
@@ -464,11 +468,11 @@ export function mount(window) {
   const { load, runEdit, refresh } = createSync({
     window, state, sampleName, renderApp, apiReady, markTokenInvalid, requireConnected
   });
-  const { disconnectObservers, trackedSection, searchMeta, pendingLine, scanCard, kpiRow, staysCard, heatCard } = createResults({
+  const { comparePanel, nearbyPanel, openPair } = createComparison({ state, el, renderApp, findByAttr });
+  const { disconnectObservers, trackedSection, searchMeta, pendingLine, scanCard, staysCard, boardPanel } = createResults({
     CONNECT_HINT, state, nowMs, el, svgEl, findByAttr, isConnected: canEdit, requireConnected, guard,
-    showTip, hideTip, renderApp, window, document, runEdit, navigator
+    showTip, hideTip, renderApp, window, document, runEdit, navigator, nearbyPanel, openPair
   });
-  const comparePanel = createComparison({ state, el });
   const editorPanel = createEditor({
     state, nowMs, scanDay, el, endEdit, closeEditor, saveEditor, renderApp, runEdit
   });

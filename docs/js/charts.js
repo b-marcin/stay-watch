@@ -65,14 +65,6 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
 
     geo.refLines.forEach(function (ref) {
       svg.appendChild(svgEl("line", { class: "ref-" + ref.kind, x1: geo.plot.left, x2: geo.plot.right, y1: ref.y, y2: ref.y }));
-      var text = svgEl("text", {
-        class: "ref-label" + (ref.kind === "alert" ? "" : " " + ref.kind),
-        x: ref.anchor === "start" ? geo.plot.left + 6 : geo.plot.right,
-        y: ref.labelY,
-        "text-anchor": ref.anchor
-      });
-      text.textContent = ref.label;
-      svg.appendChild(text);
     });
 
     var d = "";
@@ -177,6 +169,16 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
     return svg;
   }
 
+  /* The reference lines' names and values, above the plot so they never cross the price line. */
+  function chartKey(refLines) {
+    return el("div", { class: "chart-key" }, refLines.map(function (ref) {
+      return el("span", {}, [
+        el("i", { class: "key-" + ref.kind, "aria-hidden": "true" }),
+        ref.label.charAt(0).toUpperCase() + ref.label.slice(1)
+      ]);
+    }));
+  }
+
   function drawHistory(box, series, refs, width) {
     box.textContent = "";
     var geo = chartGeometry(series, {
@@ -188,6 +190,7 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
       box.appendChild(el("p", { class: "cell-note", text: "No prices recorded" }));
       return;
     }
+    if (geo.refLines.length) box.appendChild(chartKey(geo.refLines));
     box.appendChild(buildHistorySvg(geo, series));
   }
 
@@ -200,10 +203,12 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
     return refs;
   }
 
-  function buildDetail(search, stay, key) {
-    var detail = el("div", { class: "tr-detail", role: "row", "data-detail": key });
-    var box = el("div", { class: "chart-box", role: "cell" });
-    detail.appendChild(box);
+  /* One full-width cell. `below` stays outside the chart box because each redraw empties the box. */
+  function buildDetail(search, stay, key, below) {
+    var box = el("div", { class: "chart-box" });
+    var detail = el("div", { class: "tr-detail", role: "row", "data-detail": key }, [
+      el("div", { role: "cell", "aria-colspan": "5" }, [box, below])
+    ]);
     var series = historySeries(historyRows(search, stay), state.latest.scanned_at);
     var refs = refsForStay(search, stay);
     attachChart(box, function (width) {
@@ -215,7 +220,7 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
   /* Price history for a tracked trip, with the first price and the lowest price seen as reference lines. */
   function tripDetail(cfg, live) {
     var wrap = el("div", { class: "trip-chart", "data-detail": "trip|" + cfg.id });
-    var box = el("div", { class: "chart-box", role: "img", "aria-label": "Price history for this trip" });
+    var box = el("div", { class: "chart-box", role: "group", "aria-label": "Price history for this trip" });
     wrap.appendChild(box);
     var series = historySeries(historyRowsFor(live.history_key, live.key), state.latest.scanned_at);
     var refs = [];

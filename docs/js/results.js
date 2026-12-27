@@ -1,7 +1,6 @@
 import {
-  DASH, WEEKDAY_LETTER, WEEKDAY_NAME, isNumber, roundHalfUp, formatPln, formatCompactPln,
-  formatSignedPct, formatSignedPln, formatStay, formatWindow, isPriced, stayFlags, orderStays,
-  alertUnder, priceGap, defaultRows, bookUrl, copyText, calendarLayout, calendarMonths, heatBands, formatDay
+  DASH, isNumber, formatPln, formatSignedPct, formatSignedPln, formatStay, formatWindow, isPriced, stayFlags,
+  orderStays, defaultRows, bookUrl, copyText
 } from "./domain.js";
 import {
   findById, todayIso, nightsBetween, nightsText, adultsText, effectiveConfig, isTrackedStay,
@@ -13,13 +12,19 @@ import {
 import {
   createCharts
 } from "./charts.js";
+import { createBoard } from "./board.js";
+import { term } from "./comparison.js";
 
 export function createResults({
   CONNECT_HINT, state, nowMs, el, svgEl, findByAttr, isConnected, requireConnected, guard,
-  showTip, hideTip, renderApp, window, document, runEdit, navigator
+  showTip, hideTip, renderApp, window, document, runEdit, navigator, nearbyPanel, openPair
 }) {
   const { disconnectObservers, detachChart, buildDetail, tripDetail } =
     createCharts({window, state, el, svgEl, showTip, hideTip});
+  const boardPanel = createBoard({
+    state, el, window, kpi, bookAction, trackButton, flagChips, starIcon, showHistory, openPair,
+    historyLabel: "History & nearby dates"
+  });
 
   function findDetail(key) {
     var nodes = document.querySelectorAll("[data-detail]");
@@ -27,13 +32,6 @@ export function createResults({
       if (nodes[i].getAttribute("data-detail") === key) return nodes[i];
     }
     return null;
-  }
-
-  function setPressed(key, pressed) {
-    var cells = document.querySelectorAll("[data-heat]");
-    for (var i = 0; i < cells.length; i++) {
-      if (cells[i].getAttribute("data-heat") === key) cells[i].setAttribute("aria-pressed", pressed ? "true" : "false");
-    }
   }
 
   function toggleRow(search, stay, row) {
@@ -53,25 +51,26 @@ export function createResults({
       state.open[key] = true;
       row.classList.add("open");
       button.setAttribute("aria-expanded", "true");
-      row.insertAdjacentElement("afterend", buildDetail(search, stay, key));
+      row.insertAdjacentElement("afterend", buildDetail(search, stay, key, nearbyPanel(search, stay)));
     }
-    setPressed(key, !wasOpen);
   }
 
-  function heatClick(search, stay) {
+  /* Reveal the stay's row if Top N hides it, and open it. An open row stays open. The row goes to the top of the
+     screen, so the chart and nearby dates below it show too. */
+  function showHistory(search, stay) {
     var key = search.id + "|" + stay.key;
     var row = findByAttr("data-row", key);
-    if (row) {
-      toggleRow(search, stay, row);
-    } else {
+    if (!row) {
       state.showAll[search.id] = true;
       state.open[key] = true;
       renderApp();
       row = findByAttr("data-row", key);
+    } else if (!state.open[key]) {
+      toggleRow(search, stay, row);
     }
     if (row) {
       row.querySelector(".stay-btn").focus({ preventScroll: true });
-      row.scrollIntoView({ block: "nearest" });
+      row.scrollIntoView({ block: "start" });
     }
   }
 
@@ -92,8 +91,8 @@ export function createResults({
     }
   }
 
-  function copyButton(stay, adults) {
-    var copy = el("button", { type: "button", class: "btn copy", text: "Copy dates" });
+  function copyButton(stay, adults, pickFocus) {
+    var copy = el("button", { type: "button", class: "btn copy" + (pickFocus ? " primary" : ""), text: "Copy dates", "data-focus": pickFocus });
     copy.addEventListener("click", function (event) {
       event.stopPropagation();
       copyDates(copy, stay, adults);
@@ -101,17 +100,19 @@ export function createResults({
     return copy;
   }
 
-  /* Book when the slug is known, else copy the dates. */
-  function bookAction(stay, adults) {
+  /* Book when the slug is known, else copy the dates. pickFocus is the focus key of the board's own, filled action. */
+  function bookAction(stay, adults, pickFocus) {
     var url = bookUrl(state.slug, stay, adults);
-    if (!url) return copyButton(stay, adults);
+    if (!url) return copyButton(stay, adults, pickFocus);
+    var text = pickFocus ? "Book these dates" : "Book";
     return el("a", {
-      class: "btn primary",
+      class: "btn" + (pickFocus ? " primary" : ""),
       href: url,
       target: "_blank",
       rel: "noopener noreferrer",
-      text: "Book",
-      "aria-label": "Book " + formatStay(stay.check_in, stay.check_out) + " on the booking site"
+      text: text,
+      "aria-label": text + " " + formatStay(stay.check_in, stay.check_out) + " on the booking site",
+      "data-focus": pickFocus
     });
   }
 
@@ -135,21 +136,23 @@ export function createResults({
     return svg;
   }
 
-  /* Book and Track both use the displayed scan. Recheck the context on every write. */
-  function trackButton(search, stay) {
+  /* Book and Track both use the displayed scan. Recheck the context on every write.
+     The board's button (onBoard) has a visible word and its own focus key. */
+  function trackButton(search, stay, onBoard) {
     const current = findById(effectiveConfig(state.config).searches, search.id);
     var on = isTrackedStay(state.config, current, stay);
     var label = formatStay(stay.check_in, stay.check_out);
     var button = el("button", {
       type: "button",
-      class: "icon-btn track",
+      class: onBoard ? "btn track" : "icon-btn track",
       disabled: !!state.editing,
       "aria-pressed": on ? "true" : "false",
-      "aria-label": (on ? "Stop tracking " : "Track ") + label,
+      "aria-label": (!on ? "Track " : onBoard ? "Tracked, " : "Stop tracking ") + label,
       "data-tip": !isConnected() ? CONNECT_HINT : on ? "Tracked: tap to stop" : "Track this stay",
-      "data-focus": "track|" + search.id + "|" + stay.key
+      "data-focus": (onBoard ? "pick-track|" : "track|") + search.id + "|" + stay.key
     });
     button.appendChild(starIcon());
+    if (onBoard) button.appendChild(document.createTextNode(on ? "Tracked" : "Track"));
     button.addEventListener("click", function (event) {
       event.stopPropagation();
       if (!requireConnected()) return;
@@ -161,6 +164,12 @@ export function createResults({
       }, on ? "Stop tracking" : "Track stay");
     });
     return button;
+  }
+
+  /* Terms on one line, the most consequential first. Terms the scan could not read are left out. */
+  function termText(stay) {
+    var known = ["cancel", "meal_plan", "room_name"].map(function (key) { return term(stay, key); }).filter(Boolean);
+    return known.length ? known.join(" · ") : "Terms not listed";
   }
 
   function stayRow(search, stay) {
@@ -194,21 +203,15 @@ export function createResults({
       total = el("div", { class: "num c-total", role: "cell", text: "Sold out" });
     }
 
-    var night = priced
-      ? el("div", { class: "num c-night", role: "cell" }, [
-          el("span", { text: formatPln(stay.per_night) }),
-          el("span", { class: "unit", text: " a night" })
-        ])
-      : el("div", { class: "c-night num", role: "cell", text: DASH });
-
+    var flags = priced ? stayFlags(stay) : [];
     var action = el("div", { class: "c-act", role: "cell" });
     action.appendChild(trackButton(search, stay));
     if (priced) action.appendChild(bookAction(stay, search.adults));
 
     row.appendChild(el("div", { class: "c-stay", role: "cell" }, [button]));
     row.appendChild(total);
-    row.appendChild(night);
-    row.appendChild(el("div", { class: "c-flags", role: "cell" }, [priced ? flagChips(stayFlags(stay)) : null]));
+    row.appendChild(el("div", { class: "c-terms", role: "cell", text: priced ? termText(stay) : DASH }));
+    row.appendChild(el("div", { class: "c-flags", role: "cell" }, [flags.length ? flagChips(flags) : null]));
     row.appendChild(action);
 
     row.addEventListener("click", function (event) {
@@ -222,25 +225,26 @@ export function createResults({
     var all = orderStays(search.stays);
     var shown = state.showAll[search.id] ? all : defaultRows(search);
     var card = el("section", { class: "card stays" });
-    card.appendChild(el("div", { class: "card-head" }, [el("h3", { text: "Stays" })]));
+    var hasAlert = summary.threshold !== null;
+    card.appendChild(el("div", { class: "card-head" }, [
+      el("h3", { text: "Stays" }),
+      kpi("Alert matches", hasAlert && summary.priced > 0 ? String(summary.underCount) : DASH,
+        !hasAlert ? "no alert set" : summary.priced > 0 ? "of " + summary.priced + " priced" : "no prices",
+        "Stays matching the amount and every required filter")
+    ]));
     var table = el("div", { class: "tbl", role: "table", "aria-label": "Stays for " + search.name });
     table.appendChild(el("div", { class: "tr head", role: "row" }, [
       el("div", { role: "columnheader", text: "Stay" }),
       el("div", { class: "num", role: "columnheader", text: "Total" }),
-      el("div", { class: "num c-night", role: "columnheader", text: "A night" }),
-      el("div", { role: "columnheader", text: "Flags" }),
+      el("div", { class: "c-terms", role: "columnheader", text: "Terms" }),
+      el("div", { role: "columnheader", text: "Highlights" }),
       el("div", { role: "columnheader", class: "sr-only", text: "Action" })
     ]));
     var body = el("div", { role: "rowgroup" });
-    if (!all.length) {
-      body.appendChild(el("div", { class: "tr empty-row", role: "row" }, [
-        el("div", { class: "cell-note", role: "cell", text: "No stays in this window" })
-      ]));
-    }
     shown.forEach(function (stay) {
       var key = search.id + "|" + stay.key;
       body.appendChild(stayRow(search, stay));
-      if (state.open[key]) body.appendChild(buildDetail(search, stay, key));
+      if (state.open[key]) body.appendChild(buildDetail(search, stay, key, nearbyPanel(search, stay)));
     });
     table.appendChild(body);
     card.appendChild(table);
@@ -249,12 +253,13 @@ export function createResults({
     if (state.showAll[search.id] && search.top !== null && search.top !== undefined && summary.priced > 0) {
       card.appendChild(footer("Show top " + search.top, "showall|" + search.id, search.id));
     } else if (hidden > 0) {
-      card.appendChild(footer("Show all " + all.length, "showall|" + search.id, search.id));
+      card.appendChild(footer("Show all " + all.length, "showall|" + search.id, search.id,
+        summary.priced > 0 ? "Top " + search.top + " plus highlighted stays" : ""));
     }
     return card;
   }
 
-  function footer(label, focusKey, searchId) {
+  function footer(label, focusKey, searchId, note) {
     var bar = el("div", { class: "tfoot" });
     var button = el("button", { type: "button", class: "link", text: label, "data-focus": focusKey });
     button.addEventListener("click", function () {
@@ -262,74 +267,8 @@ export function createResults({
       renderApp();
     });
     bar.appendChild(button);
+    if (note) bar.appendChild(el("span", { text: note }));
     return bar;
-  }
-
-  function heatCard(search, ref) {
-    var card = el("section", { class: "card heat" });
-    card.appendChild(el("div", { class: "card-head" }, [
-      el("h3", { text: "By check-in" }),
-      el("span", { class: "cal-unit", text: "Stay total in zł" })
-    ]));
-    var swatches = heatBands(alertUnder(search)).concat({ tier: "sold", label: "Sold out" });
-    card.appendChild(el("div", { class: "legend" }, swatches.map(function (band) {
-      return el("span", {}, [el("i", { class: "cell " + band.tier, "aria-hidden": "true" }), band.label]);
-    })));
-    var layout = calendarLayout(search.stays, ref, alertUnder(search));
-    var grid = el("div", { class: "cal", role: "group", "aria-label": "Prices by check-in for " + search.name });
-    grid.style.setProperty("--cols", String(Math.max(layout.cols, 1)));
-    grid.style.setProperty("--rows", String(Math.max(layout.weekdays.length, 1)));
-    layout.months.forEach(function (m) {
-      var node = el("div", { class: "mon", text: m.label, "aria-hidden": "true" });
-      node.style.gridColumn = String(m.col + 2);
-      node.style.gridRow = "1";
-      grid.appendChild(node);
-    });
-    layout.weekdays.forEach(function (day, lane) {
-      var node = el("div", { class: "wd", text: WEEKDAY_LETTER[day], "aria-hidden": "true", "data-tip": WEEKDAY_NAME[day] });
-      node.style.gridColumn = "1";
-      node.style.gridRow = String(lane + 2);
-      grid.appendChild(node);
-    });
-    function dayButton(c, month) {
-      var key = search.id + "|" + c.stay.key;
-      var label = (isPriced(c.stay) ? formatPln(c.stay.price) : "Sold out") + " · " + formatStay(c.stay.check_in, c.stay.check_out);
-      var price = isPriced(c.stay) ? formatCompactPln(c.stay.price) : null;
-      var cell = el("button", {
-        type: "button",
-        class: "cell " + c.tier,
-        "aria-description": "Check out " + formatDay(c.stay.check_out) + (price && c.stay.price % 100 ? ". Total " + formatPln(c.stay.price) : ""),
-        "aria-pressed": state.open[key] ? "true" : "false",
-        "data-heat": key,
-        "data-focus": "heat|" + key,
-        "data-tip": label
-      }, [
-        el("span", { class: "sr-only", text: WEEKDAY_NAME[c.row] + " " + month.name + " " }),
-        el("span", { class: "d", text: String(c.day) }),
-        el("span", { class: "sr-only", text: ", " + month.month.slice(0, 4) + ". " }),
-        price ? el("span", { class: "p", text: price }) : null,
-        el("span", { class: "sr-only", text: price ? " zł" : "Sold out" })
-      ]);
-      cell.style.setProperty("--week", String(c.col + 2));
-      cell.style.setProperty("--month-week", String(c.col - month.first + 2));
-      cell.style.gridRow = String(c.lane + 2);
-      cell.addEventListener("click", function () { heatClick(search, c.stay); });
-      return cell;
-    }
-    calendarMonths(layout.cells).forEach(function (month) {
-      var block = el("div", { class: "cal-month" });
-      block.style.setProperty("--weeks", String(month.cols));
-      block.appendChild(el("div", { class: "month-name", text: month.name + " " + month.month.slice(0, 4) }));
-      layout.weekdays.forEach(function (day, lane) {
-        var node = el("div", { class: "month-day", text: WEEKDAY_NAME[day].slice(0, 3), "aria-hidden": "true" });
-        node.style.gridRow = String(lane + 2);
-        block.appendChild(node);
-      });
-      month.cells.forEach(function (cell) { block.appendChild(dayButton(cell, month)); });
-      grid.appendChild(block);
-    });
-    card.appendChild(el("div", { class: "cal-wrap" }, [grid]));
-    return card;
   }
 
   function kpi(label, value, sub, tip, extraClass) {
@@ -341,29 +280,7 @@ export function createResults({
     ]);
   }
 
-  function kpiRow(search, summary) {
-    var c = summary.cheapest;
-    var th = summary.threshold;
-    var hasAlert = th !== null;
-    var gap = priceGap(summary);
-    var thText = gap ? gap.detail : hasAlert ? formatPln(th) : "no alert set";
-    var underValue = hasAlert && summary.priced > 0 ? String(summary.underCount) : DASH;
-    var underSub = !hasAlert ? "no alert set" : summary.priced > 0 ? "of " + summary.priced + " priced" : "no prices";
-    var alertValue = gap ? gap.value : DASH;
-    var alertGood = gap && gap.below;
-    var lowValue = c && summary.vsLowPct !== null ? formatSignedPct(summary.vsLowPct) : DASH;
-    var lowGood = c && summary.vsLowPct !== null && roundHalfUp(summary.vsLowPct) < 0;
-    var cheapSub = c ? formatStay(c.check_in, c.check_out) : (summary.total ? "All sold out" : "No stays");
-    return el("div", { class: "kpis" }, [
-      kpi("Cheapest", c ? formatPln(c.price) : DASH, cheapSub, "Cheapest priced stay in this search, total for the whole stay"),
-      kpi("Per night", c ? formatPln(summary.perNight) : DASH, c ? nightsText(search.nights) : "", "Cheapest stay's price per night"),
-      kpi("Alert matches", underValue, underSub, "Stays matching the amount and every required filter"),
-      kpi("vs alert", alertValue, thText, "The cheapest price must be strictly below the limit. Other alert filters still apply.", alertGood ? "good" : ""),
-      kpi("vs 30-day low", lowValue, summary.lowest !== null ? formatPln(summary.lowest) : "no 30-day low", "Cheapest stay against the hotel's lowest price of the last 30 days", lowGood ? "good" : "")
-    ]);
-  }
-
-  /* Trip cards -------------------------------------------------------------------------------------------- */
+  /* Tracked trips -------------------------------------------------------------------------------------------- */
 
   function tripMeta(cfg) {
     var parts = [];
@@ -399,6 +316,7 @@ export function createResults({
     var open = !!live && !!state.openTrip[cfg.id];
     var sold = !!live && live.sold_out === true;
     var card = el("article", { class: "trip" + (sold ? " sold" : ""), "data-trip": cfg.id });
+    var details = tripMeta(cfg) + (live && !sold ? " · " + termText(live) : "");
 
     var head;
     if (live) {
@@ -417,24 +335,21 @@ export function createResults({
     } else {
       head = el("span", { class: "trip-title-text", text: title });
     }
-    card.appendChild(el("div", { class: "trip-head" }, [head, el("span", { class: "trip-nights", text: tripMeta(cfg) })]));
+    card.appendChild(el("div", { class: "trip-head" }, [head]));
+    card.appendChild(el("p", { class: "trip-nights", text: details }));
 
     if (live) {
       card.appendChild(el("div", { class: "trip-price" + (sold ? " none" : ""), text: sold ? "Sold out" : formatPln(live.price) }));
-      if (!sold) card.appendChild(el("div", { class: "trip-sub", text: formatPln(live.per_night) + " a night" }));
       var delta = trackedChange(live);
       card.appendChild(el("dl", { class: "facts" }, [
         fact("Since tracked", delta ? formatSignedPln(delta.change) : DASH, isNumber(delta?.pct) ? formatSignedPct(delta.pct) : "",
           delta ? delta.tone : "none", "Price now minus the price at the first scan after tracking"),
         fact("Lowest seen", formatPln(live.lowest_seen), "", "none", "Lowest price recorded for this stay since it was tracked")
       ]));
-      var parts = [live.room_name, live.meal_plan, live.offer_name, live.cancel].filter(function (p) { return typeof p === "string" && p; });
-      if (parts.length) card.appendChild(el("p", { class: "trip-detail", text: parts.join(" · ") }));
       if (!sold) {
         var flags = stayFlags(live);
         if (flags.length) card.appendChild(flagChips(flags));
       }
-      if (open) card.appendChild(tripDetail(cfg, live));
     } else {
       card.appendChild(el("p", { class: "trip-note", text: passed ? "Check-in passed" : "Scanning…" }));
     }
@@ -447,22 +362,32 @@ export function createResults({
     }));
     foot.appendChild(untrack);
     card.appendChild(foot);
+    if (open) {
+      var full = [live.room_name, live.meal_plan, live.offer_name, live.cancel].filter(function (p) { return typeof p === "string" && p; });
+      if (!sold) full.unshift(formatPln(live.per_night) + " a night");
+      card.appendChild(el("div", { class: "trip-more" }, [
+        full.length ? el("p", { class: "trip-detail", text: full.join(" · ") }) : null,
+        tripDetail(cfg, live)
+      ]));
+    }
     return card;
   }
 
   function trackedSection(today) {
-    var section = el("section", { class: "tracked", "aria-labelledby": "trackedHead" });
-    var head = el("div", { class: "sec-head" }, [el("h2", { id: "trackedHead", text: "Tracked trips" })]);
+    var rows = trackRows();
+    var section = el("section", { class: "tracked" + (rows.length ? " card" : ""), "aria-labelledby": "trackedHead" });
+    var head = el("div", { class: "sec-head" }, [
+      el("h2", { id: "trackedHead", text: "Tracked trips" }),
+      rows.length ? el("p", { class: "sec-note", text: "Page only, no email" }) : null
+    ]);
     if (!isConnected()) {
       var connect = el("button", { type: "button", class: "link", text: CONNECT_HINT, "data-focus": "connect|tracked" });
       connect.addEventListener("click", function () { requireConnected(); });
       head.appendChild(connect);
     }
     section.appendChild(head);
-    section.appendChild(el("p", { class: "sec-note", text: "Tracked trips are watched on this page only. They don't send email." }));
     var status = pendingLine("tracked");
     if (status) section.appendChild(status);
-    var rows = trackRows();
     if (!rows.length) {
       section.appendChild(el("p", { class: "empty-line", text: "Star a stay below to track its price." }));
       return section;
@@ -507,5 +432,5 @@ export function createResults({
     ]);
   }
 
-  return { disconnectObservers, trackedSection, searchMeta, pendingLine, scanCard, kpiRow, staysCard, heatCard };
+  return { disconnectObservers, trackedSection, searchMeta, pendingLine, scanCard, staysCard, boardPanel };
 }

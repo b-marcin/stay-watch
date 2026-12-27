@@ -16,6 +16,13 @@ export function createEditor({
     node.textContent = message || "";
   }
 
+  function nightsHint(tokens) {
+    if (!tokens.length) return "Any check-in day";
+    var names = tokens.map(function (tok) { return WEEKDAY_NAME[DAY_TOKENS.indexOf(tok)]; });
+    var last = names.pop();
+    return "Every stay includes " + (names.length ? names.join(", ") + " and " + last + " nights" : last + " night");
+  }
+
   /* The inline editor. Typing updates the draft and the checks in place; structural changes re-render the app. */
   function editorPanel(cfg) {
     var d = state.draft;
@@ -120,7 +127,8 @@ export function createEditor({
       ]);
     }
 
-    var days = el("div", { class: "days", role: "group", "aria-label": "Required nights" });
+    var daysHint = el("p", { class: "field-hint", id: "edDaysHint", text: nightsHint(d.mustInclude) });
+    var days = el("div", { class: "days", role: "group", "aria-label": "Required nights", "aria-describedby": "edDaysHint" });
     DAY_TOKENS.forEach(function (tok, i) {
       var button = el("button", {
         type: "button",
@@ -136,6 +144,7 @@ export function createEditor({
         else list.push(tok);
         d.mustInclude = orderDays(list);
         button.setAttribute("aria-pressed", d.mustInclude.indexOf(tok) >= 0 ? "true" : "false");
+        daysHint.textContent = nightsHint(d.mustInclude);
         refresh();
       });
       days.appendChild(button);
@@ -150,12 +159,14 @@ export function createEditor({
     topSeg.appendChild(topAll);
     topSeg.appendChild(topCount);
     topWrap.appendChild(el("span", { class: "field-label", text: "Stays to list" }));
-    topWrap.appendChild(topSeg);
+    var topRow = el("div", { class: "top-row" }, [topSeg]);
+    topWrap.appendChild(topRow);
     if (!d.topAll) {
       var topInput = el("input", { type: "number", name: "top", inputmode: "numeric", min: "1", step: "1", max: String(MAX_TOP), "aria-label": "Stays to list, number", "data-focus": "ed|top|value" });
       topInput.value = d.top;
       topInput.addEventListener("input", function () { d.top = topInput.value; refresh(); });
-      topWrap.appendChild(topInput);
+      topRow.appendChild(topInput);
+      topWrap.appendChild(el("p", { class: "field-hint", text: "Highlighted stays are listed too" }));
     }
     topWrap.appendChild(topErr);
 
@@ -205,7 +216,7 @@ export function createEditor({
     dropBox = checkBox("alert-drop", ad.dropOn, "ed|drop-on", function (on) { ad.dropOn = on; });
     dropInput = numberInput("alert-drop-pct", "Minimum drop since the last scan, %", ad.dropPct, 1, MAX_DROP_PCT, "ed|drop", function (v) { ad.dropPct = v; });
 
-    alertBlock.appendChild(el("span", { class: "field-label", id: "edAlertHead", text: "Email alerts" }));
+    alertBlock.appendChild(el("h3", { class: "ed-title", id: "edAlertHead", text: "When to email" }));
     alertBlock.appendChild(amountLine("Email me when a stay costs under", underInput, "zł"));
     alertBlock.appendChild(alertUnderErr);
     alertBlock.appendChild(amountLine("Email the same stay again only if it's at least", againInput, "zł cheaper"));
@@ -241,7 +252,7 @@ export function createEditor({
       });
       actions = el("div", { class: "ed-actions" }, [
         el("div", { class: "confirm", role: "group", "aria-label": "Confirm delete" }, [el("span", { text: "Delete this search?" }), confirmDelete, keep]),
-        el("span", { class: "spacer" }),
+        preview,
         cancel,
         saveBtn
       ]);
@@ -251,24 +262,24 @@ export function createEditor({
         state.confirmDelete = cfg.id;
         renderApp();
       });
-      actions = el("div", { class: "ed-actions" }, [state.creating ? null : deleteBtn, el("span", { class: "spacer" }), cancel, saveBtn]);
+      actions = el("div", { class: "ed-actions" }, [state.creating ? null : deleteBtn, preview, cancel, saveBtn]);
     }
 
-    form.appendChild(el("div", { class: "ed-grid" }, [
-      el("div", { class: "field f-wide" }, [el("span", { class: "field-label", text: "Name" }), nameInput]),
-      el("div", { class: "field" }, [el("span", { class: "field-label", text: "From" }), fromInput, fromErr]),
-      el("div", { class: "field" }, [el("span", { class: "field-label", text: "To" }), toInput, toErr]),
-      stepper("Nights", "nights", 1, 14),
-      stepper("Adults", "adults", 1, 6),
-      topWrap
+    form.appendChild(el("div", { class: "ed-groups" }, [
+      el("div", { class: "ed-group", role: "group", "aria-labelledby": "edWhatHead" }, [
+        el("h3", { class: "ed-title", id: "edWhatHead", text: "What to watch" }),
+        el("div", { class: "ed-grid" }, [
+          el("div", { class: "field" }, [el("span", { class: "field-label", text: "From" }), fromInput, fromErr]),
+          el("div", { class: "field" }, [el("span", { class: "field-label", text: "To" }), toInput, toErr]),
+          stepper("Nights", "nights", 1, 14),
+          stepper("Adults", "adults", 1, 6),
+          el("div", { class: "field f-wide" }, [el("span", { class: "field-label", text: "Required nights" }), days, daysHint]),
+          topWrap,
+          el("div", { class: "field" }, [el("span", { class: "field-label", text: "Name (optional)" }), nameInput])
+        ])
+      ]),
+      alertBlock
     ]));
-    form.appendChild(el("div", { class: "field" }, [
-      el("span", { class: "field-label", text: "Required nights" }),
-      days,
-      el("p", { class: "field-hint", text: "None selected: any check-in" })
-    ]));
-    form.appendChild(alertBlock);
-    form.appendChild(preview);
     form.appendChild(actions);
 
     form.addEventListener("submit", function (event) {
