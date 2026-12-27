@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-26T22:52:18+01:00",
+  "scanned_at": "2026-12-27T02:31:06+01:00",
   "config_revision": "c7c1ffdc2af8a9bdf78cece1e37e0d12df14f918",
   "searches": [
     {
@@ -407,25 +407,6 @@
           "alert_match": false
         },
         {
-          "key": "2026-12-26_2026-12-28",
-          "check_in": "2026-12-26",
-          "check_out": "2026-12-28",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 2,
-          "previous_price": 121400,
-          "price": 128300,
-          "per_night": 64150,
-          "recent_lowest": 120100,
-          "original": null,
-          "rooms_left": 13,
-          "offer_name": "Oferta bezzwrotna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "non-refundable",
-          "alert_match": false
-        },
-        {
           "key": "2027-03-19_2027-03-21",
           "check_in": "2027-03-19",
           "check_out": "2027-03-21",
@@ -721,5 +702,5 @@
       "lowest_seen": 97900
     }
   ],
-  "history_revision": "6ab3ecf11b15313e4bf2ae1388942fb6e918485e1f8841ab87f8a3814a6bc10d"
+  "history_revision": "f1fe1689bb4bdd205ad932090ec514c07d0b8bbb375cd2cda2b9704d7fed85a5"
 }
