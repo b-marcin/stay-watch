@@ -702,5 +702,9 @@
       "lowest_seen": 97900
     }
   ],
-  "history_revision": "f1fe1689bb4bdd205ad932090ec514c07d0b8bbb375cd2cda2b9704d7fed85a5"
+  "history_revision": "f1fe1689bb4bdd205ad932090ec514c07d0b8bbb375cd2cda2b9704d7fed85a5",
+  "last_attempt": {
+    "status": "unavailable",
+    "at": "2026-12-27T09:51:41+01:00"
+  }
 }
