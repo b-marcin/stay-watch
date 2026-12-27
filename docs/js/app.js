@@ -33,6 +33,7 @@ export function mount(window) {
   if (sampleName !== null && !/^[a-z0-9-]{1,40}$/.test(sampleName)) sampleName = null;
   var nowParam = params.get("now");
   var renderedDay;
+  var activeBeforeAdd;
 
   var state = {
     loading: true,
@@ -207,6 +208,7 @@ export function mount(window) {
   function closeEditor() {
     if (state.busy) return;
     const reload = state.refreshAfterEdit;
+    if (state.creating) state.active = activeBeforeAdd;
     if (state.notice?.draft) state.notice = null;
     endEdit();
     renderApp();
@@ -232,6 +234,7 @@ export function mount(window) {
   function addSearchFlow() {
     if (state.editing || !requireConnected()) return;
     const id = newSearchId();
+    activeBeforeAdd = state.active;
     state.creating = defaultSearch(state.config, id, todayIso(nowMs()));
     openEditor(id);
   }

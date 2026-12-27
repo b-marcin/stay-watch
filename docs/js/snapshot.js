@@ -32,6 +32,8 @@ function validStay(stay) {
     stay.key === stay.check_in + "_" + stay.check_out &&
     configInteger(stay.nights) && nightsBetween(stay.check_in, stay.check_out) === stay.nights &&
     typeof stay.sold_out === "boolean" &&
+    ["previous_price", "recent_lowest", "original", "first_price", "lowest_seen"].every(
+      key => stay[key] == null || price(stay[key])) &&
     (stay.sold_out || stay.rooms_left == null || configInteger(stay.rooms_left)) &&
     (stay.sold_out ? stay.price === null : price(stay.price) && stay.per_night === Math.floor(stay.price / stay.nights));
 }
@@ -143,7 +145,10 @@ export async function assembleSnapshot(files, sample, pending, previousConfig) {
   const sameConfig = !sample && revision === scan?.config_revision;
   const scannedConfig = sameConfig ? config : readConfig(files.scannedConfig?.value);
   const fresh = scanned >= after && (!sameEdit || scanned > pending.previous);
-  const searchChanged = sameEdit ? pending.waitForSearch : previousConfig && !sameSearches(previousConfig, config);
+  // A tracking-only edit cannot lift a search change's wait. On a cold load the
+  // scanned config may be the only evidence that the search changed.
+  const searchChanged = pending?.waitForSearch ||
+    [previousConfig, scannedConfig].some(prior => prior && !sameSearches(prior, config));
   const latest = sample ? (scan?.scanned_at ? scan : null) :
     (!searchChanged || fresh) && scan?.scanned_at && scannedConfig && completeTrips(scannedConfig, scan)
       ? displayableScan(scannedConfig, config, scan) : null;

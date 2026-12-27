@@ -24,7 +24,7 @@ def default_state() -> dict:
 
 
 def _price(value: object) -> bool:
-    return type(value) is int and value >= 0
+    return type(value) is int and 0 <= value <= 2**53 - 1
 
 
 def parse_state(loaded: object) -> dict:

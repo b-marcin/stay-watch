@@ -113,6 +113,14 @@ def test_invalid_config_encoding_is_reported_as_a_config_error(tmp_path):
         load_watch(path)
 
 
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+def test_invalid_json_numbers_are_rejected_even_in_unedited_config_fields(tmp_path, value):
+    path = tmp_path / "config.json"
+    path.write_text('{"version":2,"note":' + value + '}', encoding="utf-8")
+    with pytest.raises(ConfigError, match="not valid JSON"):
+        load_watch(path)
+
+
 def test_a_supplied_tracked_id_must_match_the_trip(tmp_path):
     payload = {
         "version": 2,

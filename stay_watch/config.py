@@ -140,7 +140,7 @@ def load_watch(path: Path) -> WatchConfig:
         raise ConfigError(f"missing config file {path}")
     raw = path.read_bytes()
     try:
-        data = json.loads(raw.decode("utf-8-sig"))
+        data = json.loads(raw.decode("utf-8-sig"), parse_constant=lambda _: _fail(path.name, "not valid JSON"))
     except UnicodeDecodeError as exc:
         raise ConfigError(f"{path.name}: expected UTF-8") from exc
     except json.JSONDecodeError as exc:

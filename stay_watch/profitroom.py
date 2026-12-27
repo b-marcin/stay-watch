@@ -218,7 +218,7 @@ def meal_plan_label(code: object) -> str:
         return "breakfast"
     if number == 20:
         return "half board"
-    return f"other (code {code})"
+    return f"other (code {number})"
 
 
 def cancel_label(profile: dict) -> str:
@@ -233,6 +233,8 @@ def cancel_label(profile: dict) -> str:
             return f"free until {cancel_time} {cancel_unit.strip()} before"
         if "cancelTime" in params or "cancelUnit" in params:
             return "cancellation terms unavailable"
+    if isinstance(kind, str) and kind.strip().lower() == "elastic":
+        return "cancellation terms unavailable"
     return "no free cancellation"
 
 

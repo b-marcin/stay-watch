@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
+from stay_watch.history import valid_timestamp
 from stay_watch.model import Search, Stay
 
 
@@ -15,13 +16,9 @@ def scan_is_due(latest: dict | None, now: datetime) -> bool:
     latest = latest or {}
     failure = latest.get("last_attempt")
     for at in (latest.get("scanned_at"), failure.get("at") if isinstance(failure, dict) else None):
-        if not isinstance(at, str):
+        if not valid_timestamp(at):
             continue
-        try:
-            attempt = datetime.fromisoformat(at)
-        except ValueError:
-            continue
-        if attempt.tzinfo is not None and timedelta(0) <= now - attempt < SCAN_SPACING:
+        if timedelta(0) <= now - datetime.fromisoformat(at) < SCAN_SPACING:
             return False
     return True
 

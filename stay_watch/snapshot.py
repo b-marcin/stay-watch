@@ -132,4 +132,6 @@ def validate_latest(latest: object) -> dict:
             raise StoreError("latest.json: invalid stays")
     if latest.get("scanned_at") and not latest.get("history_revision"):
         raise StoreError("latest.json: missing history_revision")
+    if latest.get("history_revision") and not latest.get("scanned_at"):
+        raise StoreError("latest.json: missing scanned_at")
     return latest

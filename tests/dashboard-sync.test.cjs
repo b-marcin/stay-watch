@@ -889,6 +889,44 @@ test('a remote search change cannot reuse a matching scan that predates the chan
   }
 });
 
+test('opening during a search change keeps pre-edit prices hidden on later polls', async () => {
+  const repo = fixture({...original, adults: 3});
+  repo.committed = '2026-12-11T11:00:00Z';
+  const app = page(repo.network);
+  await app.ready;
+  assert.ok(app.state.pending);
+  assert.equal(booked(app), undefined);
+  scanOf(repo, 3, '2026-12-11T10:30:00Z');
+  await app.refresh();
+  assert.equal(!!booked(app), false);
+  scanOf(repo, 3, '2026-12-11T11:05:00Z');
+  await app.refresh();
+  assert.match(booked(app).attrs.href, /r1_adults=3/);
+  assert.equal(app.state.pending, null);
+});
+
+test('a remote tracking edit cannot restore prices hidden by a pending search edit', async () => {
+  const app = await connected();
+  for (const under of ['1250', '1200']) {
+    app.field('edit|s').dispatch();
+    app.type('ed|under', under);
+    await app.submit();
+  }
+  const {repo} = app;
+  assert.equal(booked(app), undefined);
+  repo.config.tracked.push(trip);
+  repo.committed = '2026-12-11T12:01:00Z';
+  await app.refresh();
+  assert.equal(app.state.config.tracked.length, 1);
+  assert.equal(!!booked(app), false);
+  assert.ok(app.state.pending);
+  repo.snapshot.tracked.push(tripRow(trip, 70000));
+  scanOf(repo, 2, '2026-12-11T12:05:00Z');
+  await app.refresh();
+  assert.ok(booked(app));
+  assert.equal(app.state.pending, null);
+});
+
 test('a change discovered on save also supersedes the config initially read from Pages', async () => {
   const repo = fixture();
   repo.apiError = 503;
@@ -994,6 +1032,51 @@ test('a refresh deferred while editing runs when the draft closes', async () => 
   assert.equal(app.state.config.searches[0].adults, 4);
   assert.equal(booked(app), undefined);
   assert.equal(app.repo.writes.length, 0);
+});
+
+test('a failed tracking change cannot swallow an in-flight refresh of the booking party', async () => {
+  const repo = fixture();
+  const delayed = Promise.withResolvers();
+  let holdNext = false;
+  const app = page(async (url, opts) => {
+    if (holdNext) {
+      holdNext = false;
+      await delayed.promise;
+    }
+    return repo.network(url, opts);
+  });
+  await app.ready;
+  repo.config.searches[0].adults = 4;
+  repo.committed = '2026-12-11T11:00:00Z';
+  holdNext = true;
+  const old = app.refresh();
+  await app.field('track|s|' + key).dispatch();
+  delayed.resolve();
+  await old;
+  assert.equal(repo.writes.length, 0);
+  assert.match(app.get('notes').textContent, /Stay changed/);
+  assert.equal(app.state.config.searches[0].adults, 4);
+  assert.equal(booked(app), undefined);
+  assert.ok(app.state.pending);
+});
+
+test('returning to the tab during a failed tracking save still refreshes the prices', async () => {
+  const saving = Promise.withResolvers(), release = Promise.withResolvers();
+  const app = await connected(original, async () => {
+    saving.resolve();
+    await release.promise;
+    return response({}, 503);
+  });
+  const save = app.field('track|s|' + key).dispatch();
+  await saving.promise;
+  app.repo.snapshot.scanned_at = '2026-12-11T11:00:00Z';
+  Object.assign(app.repo.snapshot.searches[0].stays[0], {price: 80000, per_night: 40000});
+  await app.events.visibilitychange();
+  release.resolve();
+  await save;
+  assert.match(app.get('notes').textContent, /Couldn't save/);
+  assert.equal(app.state.latest.searches[0].stays[0].price, 80000);
+  assert.equal(app.state.config.tracked.length, 0);
 });
 
 test('dismissing a conflict notice does not cancel the refresh after editing', async () => {
@@ -1216,6 +1299,23 @@ test('a scan without the scanner’s alert verdict is not shown', async () => {
   assert.equal(booked(app), undefined);
 });
 
+test('invalid comparison amounts cannot appear as discounts, drops or tracking records', async () => {
+  for (const [field, value] of [['original', '123456'], ['previous_price', 2 ** 53], ['recent_lowest', 1.5],
+                                ['first_price', -1], ['lowest_seen', -1]]) {
+    const repo = fixture();
+    repo.config.tracked = [trip];
+    repo.snapshot.config_revision = revision(repo.config);
+    repo.snapshot.tracked = [tripRow(trip, 70000)];
+    const row = field === 'first_price' || field === 'lowest_seen'
+      ? repo.snapshot.tracked[0] : repo.snapshot.searches[0].stays[0];
+    row[field] = value;
+    const app = page(repo.network);
+    await app.ready;
+    assert.equal(app.state.error, true, field);
+    assert.equal(app.state.latest, null, field);
+  }
+});
+
 test('the compact search picker and tabs share a selection and lock while editing', async () => {
   const app = page(async file => response(fs.readFileSync(path.join(docs, file), 'utf8')), 'many');
   await app.ready;
@@ -1229,6 +1329,17 @@ test('the compact search picker and tabs share a selection and lock while editin
   assert.equal(app.field('tab|' + id).attrs['aria-pressed'], 'true');
   app.field('edit|' + id).dispatch();
   assert.ok('disabled' in app.field('search-picker').attrs);
+});
+
+test('cancelling Add search returns to the search that was open', async () => {
+  const app = page(async file => response(fs.readFileSync(path.join(docs, file), 'utf8')), 'many');
+  await app.ready;
+  const id = app.state.config.searches[1].id;
+  app.field('tab|' + id).dispatch();
+  app.field('add').dispatch();
+  app.field('ed|cancel').dispatch();
+  assert.equal(app.field('tab|' + id).attrs['aria-pressed'], 'true');
+  assert.equal(app.state.active, id);
 });
 
 for (const sample of fs.readdirSync(path.join(docs, 'data-samples'))) {

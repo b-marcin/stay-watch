@@ -120,6 +120,8 @@ def test_the_due_command_writes_a_workflow_output_without_any_secret(tmp_path, c
 
 @pytest.mark.parametrize("attempt", [
     "invalid", {"at": "not a timestamp"}, {"at": "2026-12-22T11:00:00"},
+    {"status": "unavailable", "at": "2026-12-22T11:00:00+00:60"},
+    {"status": "unavailable", "at": "20261222T110000+0100"},
     {"at": "2027-12-22T11:00:00+01:00"},
 ])
 def test_unusable_attempts_do_not_break_scheduling_or_mask_a_recent_scan(attempt):

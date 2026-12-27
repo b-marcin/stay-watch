@@ -127,12 +127,16 @@ def test_accepted_alert_is_not_replayed_when_receipt_fails(tmp_path, mail):
 @pytest.mark.parametrize("name,bad", [
     ("state", {"alerts_sent": {"s": [100]}}),
     ("state", {"alerts_sent": {"s": {FOUND.key: False}}}),
+    ("state", {"alerts_sent": {"s": {FOUND.key: 2**53}}}),
+    ("state", {"alert_baselines": {"s": {FOUND.key: 2**53}}}),
+    ("state", {"tracked": {"t": {"first_price": 2**53}}}),
     ("state", {"alerts_sent": {"s": {"below:120000": {FOUND.key: 90_000}}}}),
     ("state", {"failure_notice_pending": "false"}),
     ("state", {"unconfirmed_notice": 12}),
     ("latest", None),
     ("latest", {"searches": [{"stays": [None]}]}),
     ("latest", {"scanned_at": NOW.isoformat(), "searches": [], "tracked": []}),
+    ("latest", {"scanned_at": None, "history_revision": "a" * 64, "searches": [], "tracked": []}),
     ("history", []),
     ("history", {"party": {FOUND.key: [["bad date", 99000, None, None]]}}),
     ("history", {"party": {FOUND.key: [["t"]]}}),
@@ -424,6 +428,28 @@ def test_a_matching_history_digest_cannot_legitimize_a_false_price_drop(tmp_path
         scan(tmp_path, 90_000, now=NOW + timedelta(hours=1))
     assert not mail
     assert store.load_latest() == latest
+
+
+def test_an_unsafe_history_price_cannot_trigger_a_drop_or_break_the_chart(tmp_path, mail):
+    store = saved(tmp_path)
+    store.save_history({SEARCH.history_key: {FOUND.key: [[NOW.isoformat(), 2**53, None, None]]}})
+    with pytest.raises(StoreError, match="history.json"):
+        scan(tmp_path, 90_000, now=NOW + timedelta(hours=1))
+    assert not mail
+    assert store.load_latest() is None
+
+
+def test_missing_scan_time_cannot_bypass_the_last_price_check(tmp_path, mail):
+    scan(tmp_path, 90_000)
+    store = saved(tmp_path)
+    history, latest = store.load_history(), store.load_latest()
+    history[SEARCH.history_key][FOUND.key][-1][1] = 150_000
+    latest["history_revision"] = store.save_history(history)
+    del latest["scanned_at"]
+    store.save_latest(latest)
+    with pytest.raises(StoreError, match="latest.json"):
+        scan(tmp_path, 90_000, now=NOW + timedelta(hours=1))
+    assert not mail
 
 
 @pytest.mark.parametrize("timestamp", [

@@ -167,10 +167,10 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
   }
 
   function refresh() {
-    if (sampleName || reading || state.busy) return;
-    if (state.editing) {
+    if (sampleName || reading) return;
+    if (state.editing || state.busy) {
       state.refreshAfterEdit = true;
-      schedulePoll();
+      if (!state.busy) schedulePoll();
       return;
     }
     return read();
@@ -179,7 +179,7 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
   async function runEdit(scope, mutate, message, onDone) {
     if (state.busy || (state.editing && scope === "tracked") || !requireConnected()) return;
     let resumeRead = false;
-    if (reading && state.editing) state.refreshAfterEdit = true;
+    if (reading) state.refreshAfterEdit = true;
     ++generation;
     reading = false;
     cancelPoll();
@@ -212,9 +212,11 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
       if (onDone) onDone(result);
     } catch (error) {
       if (state.editing) state.refreshAfterEdit = true;
+      else resumeRead = state.refreshAfterEdit;
       state.notice = {kind: "error", draft: state.editing, text: "Couldn't save. " + (error.message || "Try again.")};
     } finally {
       state.busy = false;
+      if (!state.editing) state.refreshAfterEdit = false;
       schedulePoll();
       renderApp();
     }

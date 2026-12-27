@@ -154,6 +154,20 @@ def test_numeric_meal_plan_strings_match_the_corresponding_codes():
     assert offers[2].meal_plan_label == "half board"
 
 
+@pytest.mark.parametrize("code", ["", "unknown", False, [], {"id": 19}, 19.5])
+def test_malformed_meal_codes_are_unavailable_for_comparison(code):
+    offers = parse_offers([{"id": 1, "attributes": {"mealPlanType": code}}])
+    assert offers[1].meal_plan_label == "other (code None)"
+
+
+@pytest.mark.parametrize("params", [None, {}, "unknown"])
+def test_a_missing_flexible_deadline_is_not_a_known_cancellation_policy(params):
+    offers = parse_offers([{"id": 1, "profiles": [
+        {"profileId": 2, "type": "elastic", "params": params},
+    ]}])
+    assert offers[1].cancel_for(2) == "cancellation terms unavailable"
+
+
 @pytest.mark.parametrize("parse", [parse_offers, parse_rooms])
 def test_a_fractional_catalog_id_cannot_overwrite_another_listing(parse):
     with pytest.raises(ProfitroomError):

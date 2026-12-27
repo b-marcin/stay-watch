@@ -30,7 +30,7 @@ def valid_timestamp(value: object) -> bool:
 def _valid_point(row: object) -> bool:
     return (
         isinstance(row, list) and len(row) == 4 and valid_timestamp(row[0])
-        and (row[1] is None or (type(row[1]) is int and row[1] >= 0))
+        and (row[1] is None or (type(row[1]) is int and 0 <= row[1] <= 2**53 - 1))
         and all(value is None or isinstance(value, str) for value in row[2:])
     )
 
