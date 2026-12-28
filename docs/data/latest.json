@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-28T09:09:41+01:00",
+  "scanned_at": "2026-12-28T20:04:17+01:00",
   "config_revision": "c7c1ffdc2af8a9bdf78cece1e37e0d12df14f918",
   "searches": [
     {
@@ -285,7 +285,7 @@
           "per_night": 58300,
           "recent_lowest": 110000,
           "original": null,
-          "rooms_left": 24,
+          "rooms_left": 23,
           "offer_name": "Cena dnia - oferta elastyczna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -350,25 +350,6 @@
           "alert_match": true
         },
         {
-          "key": "2027-04-03_2027-04-05",
-          "check_in": "2027-04-03",
-          "check_out": "2027-04-05",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 3,
-          "previous_price": 117600,
-          "price": 118700,
-          "per_night": 59350,
-          "recent_lowest": 116700,
-          "original": null,
-          "rooms_left": 34,
-          "offer_name": "Oferta bezzwrotna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "non-refundable",
-          "alert_match": true
-        },
-        {
           "key": "2027-04-24_2027-04-26",
           "check_in": "2027-04-24",
           "check_out": "2027-04-26",
@@ -388,6 +369,25 @@
           "alert_match": true
         },
         {
+          "key": "2027-04-03_2027-04-05",
+          "check_in": "2027-04-03",
+          "check_out": "2027-04-05",
+          "nights": 2,
+          "sold_out": false,
+          "offer_count": 3,
+          "previous_price": 118700,
+          "price": 120100,
+          "per_night": 60050,
+          "recent_lowest": 116700,
+          "original": null,
+          "rooms_left": 2,
+          "offer_name": "Oferta bezzwrotna",
+          "room_name": "Standard Room",
+          "meal_plan": "breakfast",
+          "cancel": "non-refundable",
+          "alert_match": false
+        },
+        {
           "key": "2027-02-26_2027-02-28",
           "check_in": "2027-02-26",
           "check_out": "2027-02-28",
@@ -400,6 +400,25 @@
           "recent_lowest": 120100,
           "original": null,
           "rooms_left": 2,
+          "offer_name": "Oferta bezzwrotna",
+          "room_name": "Standard Room",
+          "meal_plan": "breakfast",
+          "cancel": "non-refundable",
+          "alert_match": false
+        },
+        {
+          "key": "2027-03-05_2027-03-07",
+          "check_in": "2027-03-05",
+          "check_out": "2027-03-07",
+          "nights": 2,
+          "sold_out": false,
+          "offer_count": 3,
+          "previous_price": 160700,
+          "price": 129000,
+          "per_night": 64500,
+          "recent_lowest": 127500,
+          "original": null,
+          "rooms_left": 11,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -521,25 +540,6 @@
           "alert_match": false
         },
         {
-          "key": "2027-03-05_2027-03-07",
-          "check_in": "2027-03-05",
-          "check_out": "2027-03-07",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 3,
-          "previous_price": 160000,
-          "price": 160700,
-          "per_night": 80350,
-          "recent_lowest": 152700,
-          "original": null,
-          "rooms_left": 1,
-          "offer_name": "Oferta bezzwrotna",
-          "room_name": "Superior",
-          "meal_plan": "breakfast",
-          "cancel": "non-refundable",
-          "alert_match": false
-        },
-        {
           "key": "2027-01-01_2027-01-03",
           "check_in": "2027-01-01",
           "check_out": "2027-01-03",
@@ -551,7 +551,7 @@
           "per_night": 83300,
           "recent_lowest": 133600,
           "original": null,
-          "rooms_left": 20,
+          "rooms_left": 18,
           "offer_name": "Cena dnia - oferta elastyczna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -702,5 +702,5 @@
       "lowest_seen": 97900
     }
   ],
-  "history_revision": "1917cf0fb1c0e893ad81f2a95c0299cf1a3a10aa9e820effd139787b392d60c5"
+  "history_revision": "b11b93e64f0d0ac9a297f2c45fc88795c91689c949e735ee72be100ba48e17d7"
 }

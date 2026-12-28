@@ -3214,6 +3214,12 @@
         160700,
         "Oferta bezzwrotna",
         "Superior"
+      ],
+      [
+        "2026-12-28T20:04:17+01:00",
+        129000,
+        "Oferta bezzwrotna",
+        "Standard Room"
       ]
     ],
     "2027-03-26_2027-03-28": [
@@ -3260,6 +3266,12 @@
       [
         "2026-12-26T14:08:26+01:00",
         118700,
+        "Oferta bezzwrotna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-28T20:04:17+01:00",
+        120100,
         "Oferta bezzwrotna",
         "Standard Room"
       ]
