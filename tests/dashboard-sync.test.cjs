@@ -29,6 +29,17 @@ test('phone prices stay with their check-in month when one week crosses New Year
   assert.deepEqual(calendarMonths([]), []);
 });
 
+test('a first-run placeholder without a failed attempt is an empty scan', async () => {
+  const repo = fixture();
+  repo.snapshot = {scanned_at: null, searches: [], tracked: []};
+  const app = page(repo.network);
+  await app.ready;
+  assert.equal(app.state.error, false);
+  assert.equal(app.state.latest, null);
+  assert.match(app.get('app').textContent, /Awaiting scan/);
+  assert.equal(app.timers.size, 1);
+});
+
 test('a cold load cannot mix the latest config with an earlier priced stay', async () => {
   const app = await connected({...original, from: '2027-02-05', to: '2027-02-07', adults: 3,
                                codes: ['NEW'], alert: {under: 700}});
@@ -107,6 +118,22 @@ test('starring keeps the prices through polls, reloads and more stars until its 
   assert.match(card(app, starred), /900.*Book/);
 });
 
+test('reordering JSON fields during a tracking edit keeps verified prices until the next scan', async () => {
+  const app = await connected();
+  const {repo} = app;
+  const reordered = Object.fromEntries(Object.entries(original).reverse());
+  repo.config = {searches: [reordered], tracked: [trip], version: 2};
+  repo.committed = '2026-12-11T11:00:00Z';
+  await app.refresh();
+  assert.ok(booked(app));
+  assert.match(card(app, trip), /Scanning/);
+  assert.equal(app.state.pending.revision, revision(repo.config));
+  assert.notEqual(app.state.pending.revision, repo.snapshot.config_revision);
+  repo.config.searches[0].rooms = ['Suite'];
+  await app.refresh();
+  assert.equal(booked(app), undefined);
+});
+
 test('a star cannot bring back prices from before a pending search edit', async () => {
   const app = await connected();
   const other = page(app.repo.network);
@@ -146,6 +173,19 @@ test('prices held after a star survive failed reads but need the scanned config 
   assert.equal(cold.state.fromApi, true);
   assert.equal(cold.state.latest, null);
   assert.ok(cold.state.pending);
+});
+
+test('an expanded tracked trip leaves out unreadable terms and keeps known ones', async () => {
+  const repo = fixture();
+  repo.config.tracked = [trip];
+  repo.snapshot.config_revision = revision(repo.config);
+  repo.snapshot.tracked = [{...tripRow(trip, 70000), room_name: 'Suite', offer_name: 'Weekend',
+                            meal_plan: 'other (code None)', cancel: 'cancellation terms unavailable'}];
+  const app = page(repo.network);
+  await app.ready;
+  app.field('trip|' + trip.id).dispatch();
+  assert.match(card(app, trip), /350\szł a night.*Suite.*Weekend/);
+  assert.doesNotMatch(card(app, trip), /code None|cancellation terms unavailable/);
 });
 
 test('a stale untrack cannot delete a trip another editor started tracking again', async () => {
@@ -431,12 +471,68 @@ test('replacing a rejected token for the same repository retains the unsaved dra
   assert.equal(app.repo.config.searches[0].top, 5);
 });
 
+test('changing only repository capitalization while reconnecting preserves the draft', async () => {
+  const app = await connected(original, () => response({}, 401));
+  app.field('edit|s').dispatch();
+  app.type('ed|name', 'Unsaved name');
+  await app.submit();
+  app.get('gear').dispatch();
+  app.get('repo').value = 'Owner/Watch';
+  app.get('token').value = 'github_pat_' + 'Y'.repeat(28);
+  await app.get('ghSave').dispatch();
+  assert.equal(app.state.tokenInvalid, false);
+  assert.equal(app.field('ed|name').value, 'Unsaved name');
+});
+
 test('visibility refreshes a stale scan and shows a failed attempt separately', async () => {
   const app = await connected();
   app.repo.snapshot.last_attempt = {at: '2026-12-11T11:00:00Z', status: 'unavailable'};
   await app.events.visibilitychange();
   assert.match(app.get('notes').textContent, /Latest scan unavailable.*last successful/);
   assert.equal(app.state.latest.scanned_at, '2026-12-11T10:00:00Z');
+});
+
+test('before the midnight refresh, expired check-ins cannot be booked or newly tracked', async t => {
+  let now;
+  t.mock.method(Date, 'now', () => now);
+  for (const action of ['click', 'auxclick', 'Track', 'Copy']) {
+    now = Date.parse('2027-01-08T22:59:45Z');
+    const repo = fixture();
+    const app = page(repo.network, null, 'owner.github.io', '', '');
+    await app.ready;
+    if (action === 'Copy') app.get('slugClear').dispatch();
+    now += 20_000;
+    if (action === 'Track') {
+      await app.field('track|s|' + key).dispatch();
+      assert.equal(repo.writes.length, 0);
+    } else if (action !== 'Copy') {
+      const link = booked(app);
+      let blocked = false;
+      link.handlers[action]({preventDefault() { blocked = true; }});
+      assert.equal(blocked, true);
+    } else {
+      const button = app.field('pick-act|s');
+      button.dispatch();
+      assert.equal(button.textContent, 'Copy dates');
+    }
+    assert.equal(app.fields('track|s|' + key).length, 0, action);
+    assert.equal(booked(app), undefined, action);
+  }
+});
+
+test('a track request that crosses Warsaw midnight rechecks the date before writing', async t => {
+  let now = Date.parse('2027-01-08T22:59:59Z');
+  t.mock.method(Date, 'now', () => now);
+  const repo = fixture();
+  const app = page((url, opts) => {
+    if (url.endsWith('/docs/config.json') && !opts.method) now += 2000;
+    return repo.network(url, opts);
+  }, null, 'owner.github.io', '', '');
+  await app.ready;
+  await app.field('track|s|' + key).dispatch();
+  assert.equal(repo.writes.length, 0);
+  assert.match(app.get('notes').textContent, /Check-in has passed/);
+  assert.equal(booked(app), undefined);
 });
 
 test('Warsaw midnight retires past check-ins even before the next scan', async t => {
@@ -466,6 +562,23 @@ test('Warsaw midnight retires past check-ins even before the next scan', async t
   assert.equal(app.state.latest.searches[0].stays.length, 2, 'the verified snapshot remains intact');
   await app.events.visibilitychange();
   assert.equal(links().length, 1);
+});
+
+test('tracking and untracking keep the displayed rows of a partial sample scan', async () => {
+  for (const sample of ['single', 'many', 'scanning', 'soldout', 'attention', 'stale']) {
+    const app = page(async file => response(fs.readFileSync(path.join(docs, file), 'utf8')), sample);
+    await app.ready;
+    const rows = () => app.nodes().filter(n => n.attrs['data-row']).map(n => n.attrs['data-row']);
+    const before = rows();
+    assert.ok(before.length, sample);
+    const focus = 'track|' + before[0];
+    const pressed = app.field(focus).attrs['aria-pressed'];
+    for (const expected of [String(pressed !== 'true'), pressed]) {
+      await app.field(focus).dispatch();
+      assert.deepEqual(rows(), before, sample);
+      assert.equal(app.field(focus).attrs['aria-pressed'], expected);
+    }
+  }
 });
 
 test('sample settings leave the real connection and booking slug alone', async () => {
@@ -1175,6 +1288,19 @@ test('a matching tail cannot legitimize a later or invalid observation hidden ea
     assert.equal(app.state.historyFailed, true, when);
     assert.deepEqual(app.state.history, {});
     assert.ok(booked(app));
+  }
+});
+
+test('a damaged history revision cannot bypass verification as a legacy snapshot', async () => {
+  const repo = fixture();
+  repo.history = history(90000);
+  for (const invalid of ['', null, false, 0]) {
+    repo.snapshot.history_revision = invalid;
+    const app = page(repo.network);
+    await app.ready;
+    assert.ok(booked(app));
+    assert.equal(app.state.historyFailed, true);
+    assert.deepEqual(app.state.history, {});
   }
 });
 

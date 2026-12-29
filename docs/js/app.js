@@ -470,7 +470,7 @@ export function mount(window) {
   });
   const { comparePanel, nearbyPanel, openPair } = createComparison({ state, el, renderApp, findByAttr });
   const { disconnectObservers, trackedSection, searchMeta, pendingLine, scanCard, staysCard, boardPanel } = createResults({
-    CONNECT_HINT, state, nowMs, el, svgEl, findByAttr, isConnected: canEdit, requireConnected, guard,
+    CONNECT_HINT, state, sampleName, nowMs, el, svgEl, findByAttr, isConnected: canEdit, requireConnected, guard,
     showTip, hideTip, renderApp, window, document, runEdit, navigator, nearbyPanel, openPair
   });
   const editorPanel = createEditor({

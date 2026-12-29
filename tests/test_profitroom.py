@@ -168,6 +168,22 @@ def test_a_missing_flexible_deadline_is_not_a_known_cancellation_policy(params):
     assert offers[1].cancel_for(2) == "cancellation terms unavailable"
 
 
+@pytest.mark.parametrize("profile", [{}, {"type": " "}, {"type": []}, {"params": {"cancelTime": None}}])
+def test_a_profile_id_alone_does_not_establish_a_cancellation_policy(profile):
+    offers = parse_offers([{"id": 1, "profiles": [{"profileId": 2, **profile}]}])
+    assert offers[1].cancel_for(2) == "cancellation terms unavailable"
+
+
+def test_conflicting_profile_deadlines_cannot_depend_on_catalog_order():
+    flexible = {"profileId": 2, "params": {"cancelTime": 3, "cancelUnit": "days"}}
+    fixed = {"profileId": 2, "type": "nonref"}
+    for profiles in ([flexible, fixed], [fixed, flexible], [flexible, fixed, flexible]):
+        offers = parse_offers([{"id": 1, "profiles": profiles}])
+        assert offers[1].cancel_for(2) == "cancellation terms unavailable"
+    offers = parse_offers([{"id": 1, "profiles": [flexible, flexible]}])
+    assert offers[1].cancel_for(2) == "free until 3 days before"
+
+
 @pytest.mark.parametrize("parse", [parse_offers, parse_rooms])
 def test_a_fractional_catalog_id_cannot_overwrite_another_listing(parse):
     with pytest.raises(ProfitroomError):

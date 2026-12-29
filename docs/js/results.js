@@ -13,10 +13,10 @@ import {
   createCharts
 } from "./charts.js";
 import { createBoard } from "./board.js";
-import { term } from "./comparison.js";
+import { term, terms } from "./comparison.js";
 
 export function createResults({
-  CONNECT_HINT, state, nowMs, el, svgEl, findByAttr, isConnected, requireConnected, guard,
+  CONNECT_HINT, state, sampleName, nowMs, el, svgEl, findByAttr, isConnected, requireConnected, guard,
   showTip, hideTip, renderApp, window, document, runEdit, navigator, nearbyPanel, openPair
 }) {
   const { disconnectObservers, detachChart, buildDetail, tripDetail } =
@@ -91,10 +91,16 @@ export function createResults({
     }
   }
 
+  // Midnight can pass between rendering a stay and the next minute tick.
+  function checkInPassed(stay) {
+    return !sampleName && stay.check_in < todayIso(nowMs());
+  }
+
   function copyButton(stay, adults, pickFocus) {
     var copy = el("button", { type: "button", class: "btn copy" + (pickFocus ? " primary" : ""), text: "Copy dates", "data-focus": pickFocus });
     copy.addEventListener("click", function (event) {
       event.stopPropagation();
+      if (checkInPassed(stay)) return renderApp();
       copyDates(copy, stay, adults);
     });
     return copy;
@@ -105,7 +111,7 @@ export function createResults({
     var url = bookUrl(state.slug, stay, adults);
     if (!url) return copyButton(stay, adults, pickFocus);
     var text = pickFocus ? "Book these dates" : "Book";
-    return el("a", {
+    var link = el("a", {
       class: "btn" + (pickFocus ? " primary" : ""),
       href: url,
       target: "_blank",
@@ -114,6 +120,14 @@ export function createResults({
       "aria-label": text + " " + formatStay(stay.check_in, stay.check_out) + " on the booking site",
       "data-focus": pickFocus
     });
+    function checkDate(event) {
+      if (!checkInPassed(stay)) return;
+      event.preventDefault();
+      renderApp();
+    }
+    link.addEventListener("click", checkDate);
+    link.addEventListener("auxclick", checkDate);
+    return link;
   }
 
   function flagChips(flags) {
@@ -155,9 +169,11 @@ export function createResults({
     if (onBoard) button.appendChild(document.createTextNode(on ? "Tracked" : "Track"));
     button.addEventListener("click", function (event) {
       event.stopPropagation();
+      if (!on && checkInPassed(stay)) return renderApp();
       if (!requireConnected()) return;
       const entry = trackedEntry(search, stay, todayIso(nowMs()));
       return runEdit("tracked", function (c) {
+        if (!on && checkInPassed(stay)) throw new Error("Check-in has passed.");
         const fresh = findById(effectiveConfig(c).searches, search.id);
         assertSameStayContext(current, fresh);
         return on ? removeTracked(c, entry.id, state.config) : insertTracked(c, entry);
@@ -363,7 +379,7 @@ export function createResults({
     foot.appendChild(untrack);
     card.appendChild(foot);
     if (open) {
-      var full = [live.room_name, live.meal_plan, live.offer_name, live.cancel].filter(function (p) { return typeof p === "string" && p; });
+      var full = terms.map(([, key]) => term(live, key)).filter(Boolean);
       if (!sold) full.unshift(formatPln(live.per_night) + " a night");
       card.appendChild(el("div", { class: "trip-more" }, [
         full.length ? el("p", { class: "trip-detail", text: full.join(" · ") }) : null,

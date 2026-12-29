@@ -233,7 +233,7 @@ def cancel_label(profile: dict) -> str:
             return f"free until {cancel_time} {cancel_unit.strip()} before"
         if "cancelTime" in params or "cancelUnit" in params:
             return "cancellation terms unavailable"
-    if isinstance(kind, str) and kind.strip().lower() == "elastic":
+    if not isinstance(kind, str) or kind.strip().lower() in ("", "elastic"):
         return "cancellation terms unavailable"
     return "no free cancellation"
 
@@ -251,19 +251,22 @@ def parse_offers(payload: object) -> dict[int, OfferInfo]:
         name = _name_from_translations(item.get("translations")) or f"offer {offer_id}"
         attributes = item.get("attributes") if isinstance(item.get("attributes"), dict) else {}
         profiles = item.get("profiles") if isinstance(item.get("profiles"), list) else []
-        labels: list[tuple[int, str]] = []
+        labels: dict[int, str] = {}
         for profile in profiles:
             if not isinstance(profile, dict) or "profileId" not in profile:
                 continue
             profile_id = _as_int(profile["profileId"])
             if profile_id is None:
                 continue
-            labels.append((profile_id, cancel_label(profile)))
+            label = cancel_label(profile)
+            if profile_id in labels and labels[profile_id] != label:
+                label = "cancellation terms unavailable"
+            labels[profile_id] = label
         offers[offer_id] = OfferInfo(
             name=name,
             meal_plan_label=meal_plan_label(attributes.get("mealPlanType")),
             cancel_label="cancellation terms unavailable",
-            profile_cancels=tuple(labels),
+            profile_cancels=tuple(labels.items()),
         )
     return offers
 

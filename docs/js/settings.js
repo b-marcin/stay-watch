@@ -174,7 +174,7 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
       return;
     }
     repoInput.removeAttribute("aria-invalid");
-    var changed = !isConnected() || repo !== state.repo;
+    var changed = !isConnected() || repo.toLowerCase() !== state.repo.toLowerCase();
     const replacing = state.tokenInvalid;
     if (!isConnected() || replacing) {
       var typed = tokenInput.value.trim();

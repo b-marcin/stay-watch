@@ -194,7 +194,7 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
         state.pending = beginWait(scope, result.revision, previous, result.committed, result.changed);
         // A no-op can discover another editor's change without receiving a PUT receipt.
         if (!result.changed) state.pending.replaced = state.revision;
-        const latest = displayableScan(state.config, result.config, state.latest);
+        const latest = displayableScan(state.config, result.config, state.latest, !!sampleName);
         // A deletion or a subsequent untrack can also leave a search waiting for new prices.
         state.pending.waitForSearch = !latest;
         Object.assign(state, {

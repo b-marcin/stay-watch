@@ -53,7 +53,7 @@ function validSearch(search) {
 export function validSnapshot(data) {
   if (!configObject(data) || !Array.isArray(data.searches) || !Array.isArray(data.tracked)) return false;
   if (data.last_attempt && (data.last_attempt.status !== "unavailable" || !instant(data.last_attempt.at))) return false;
-  if (data.scanned_at === null && data.last_attempt) return !data.searches.length && !data.tracked.length;
+  if (data.scanned_at === null) return !data.searches.length && !data.tracked.length && !data.history_revision;
   return instant(data.scanned_at) && data.searches.every(validSearch) &&
     data.tracked.every(row => validParty(row) && validStay(row) && configDate(row.added));
 }
@@ -89,18 +89,19 @@ function sameSearches(before, after) {
 
 // The part of a scan that the current config can show, or null. Tracked trips never affect
 // search results, so a scan stays usable when only they changed since its own config.
-export function displayableScan(scannedConfig, config, scan) {
+export function displayableScan(scannedConfig, config, scan, sample = false) {
   if (!scan?.scanned_at || !scannedConfig || !sameSearches(scannedConfig, config)) return null;
   const effective = effectiveConfig(config);
   const day = scan.scanned_at.slice(0, 10);
-  const consistent = effective.searches.length === scan.searches.length && effective.searches.every(s => {
+  // Sample files intentionally show only part of the plan, even before a tracking edit.
+  const consistent = sample || (effective.searches.length === scan.searches.length && effective.searches.every(s => {
     const row = findById(scan.searches, s.id);
     return row && s.adults === row.adults && sameJson(s.codes, row.codes) &&
       s.from === row.window_start && s.to === row.window_end && s.nights === row.nights &&
       (!hasOwn(row, "top") || row.top === s.top) &&
       (!hasOwn(row, "must_include") || sameJson(row.must_include, s.must_include)) &&
       sameJson(alertFields(s.alert), alertFields(row.alert)) && matchesPlan(s, row.stays, day);
-  });
+  }));
   return consistent ? {...scan, tracked: scan.tracked.filter(row => sameTrip(findById(effective.tracked, row.id), row))} : null;
 }
 
@@ -120,11 +121,12 @@ async function verifiedHistory(file, latest) {
         validPoint(point) && (!i || Date.parse(series[i - 1][0]) <= Date.parse(point[0])))) return null;
     }
   }
-  if (latest.history_revision && await digest("SHA-256", file.bytes) !== latest.history_revision) return null;
+  const hasRevision = hasOwn(latest, "history_revision");
+  if (hasRevision && await digest("SHA-256", file.bytes) !== latest.history_revision) return null;
   // Older scans have no digest. Never extend a contradictory or future price to the scan time.
   const matches = (group, stay) => {
     const tail = history[group]?.[stay.key]?.at(-1);
-    if (!tail) return !latest.history_revision;
+    if (!tail) return !hasRevision;
     return tail[1] === stay.price && Date.parse(tail[0]) <= Date.parse(latest.scanned_at);
   };
   if (!latest.searches.every(s => s.stays.every(row => matches(s.history_key, row))) ||

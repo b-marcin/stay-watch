@@ -392,6 +392,20 @@ def test_an_earlier_scan_cannot_append_a_price_before_its_comparison(tmp_path, m
     assert not mail
 
 
+@pytest.mark.parametrize("price", [80_000, None])
+def test_an_unchanged_scan_still_dates_the_last_verified_price(tmp_path, mail, price):
+    scan(tmp_path, 100_000)
+    scan(tmp_path, 100_000, now=NOW + timedelta(hours=2))
+    store = saved(tmp_path)
+    latest, history = store.load_latest(), store.load_history()
+    assert len(history[SEARCH.history_key][FOUND.key]) == 1
+    with pytest.raises(StoreError, match="history.json"):
+        scan(tmp_path, price, now=NOW + timedelta(hours=1))
+    assert store.load_latest() == latest
+    assert store.load_history() == history
+    assert not mail
+
+
 @pytest.mark.parametrize("price", [100_000, None])
 def test_backdating_an_unchanged_quote_keeps_the_chart_within_the_scan(tmp_path, mail, price):
     scan(tmp_path, price)

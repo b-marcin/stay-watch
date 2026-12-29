@@ -101,6 +101,10 @@ def execute_scan(
         config_revision=config.revision,
     )
     updated = advance_history(history, observations(scan), now)
+    if previous and previous.get("scanned_at") and datetime.fromisoformat(previous["scanned_at"]) > now:
+        # Unchanged prices leave no new history point. An earlier scan must
+        # still agree with the prices observed at the later scan.
+        check_last_prices(updated, previous)
     with store.publishing() as candidate:
         store.save_state(state)
         latest["history_revision"] = store.save_history(updated)
