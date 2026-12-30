@@ -168,6 +168,21 @@ export function createComparison({ state, el, renderApp, findByAttr }) {
       const table = el("table", { class: "comparison-table", "aria-label": "Price and terms of both stays" });
       const choices = [];
       const reset = el("button", { class: "link", type: "button", text: "Use two cheapest", "data-focus": prefix + "reset" });
+      function viewStay(stay, index) {
+        const label = "View stay " + "AB"[index];
+        const button = el("button", { type: "button", class: "btn", text: label,
+          "aria-label": label + ", " + dateLabel(stay), "data-focus": prefix + "view-" + "AB"[index] });
+        button.addEventListener("click", function () {
+          state.pick.set(search.id, stay.key);
+          renderApp();
+          // A check-in can expire between scans. Never jump to a different stay.
+          const title = findByAttr("data-focus", "pick-title|" + search.id + "|" + stay.key);
+          if (!title) return;
+          title.focus({ preventScroll: true });
+          title.scrollIntoView({ block: "start" });
+        });
+        return el("td", {}, [button]);
+      }
       function update(result) {
         result.pair.forEach((stay, i) => {
           const field = choices[i];
@@ -187,6 +202,7 @@ export function createComparison({ state, el, renderApp, findByAttr }) {
             el("span", { class: "night", text: formatPln(stay.per_night) + " a night" })
           ]))])]));
         table.appendChild(el("tbody", {}, terms.map(entry => termRow(result, entry))));
+        table.appendChild(el("tfoot", {}, [el("tr", {}, [el("td"), ...result.pair.map(viewStay)])]));
         status.textContent = "";
         if (result.reset) status.appendChild(el("p", { text: "A previous date is unavailable. Showing the two cheapest stays." }));
         const gap = result.delta === 0 ? "Both stays cost the same" :

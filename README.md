@@ -20,6 +20,8 @@ Click a date in the price calendar to see that stay's total, terms and booking a
 
 Open a priced stay in the list, or choose **History & nearby dates** beside the calendar, to see nearby savings below its price history. The dashboard looks up to seven days either way in the same search for a lower total with the same listed room, meals, offer and cancellation. A farther date appears only if it costs less than every nearer one. Earlier and later dates are listed separately. The scan keeps only each date's cheapest offer, so a matching offer that isn't the cheapest won't appear. **Compare** opens both stays side by side and doesn't change tracking or alerts.
 
+On the price calendar, Tab enters once. Up and Down move through dates, Left and Right move by weekday, and Home and End go to the first and last dates. Press Enter or Space to pick. On a phone, **View stay** opens the selected details. From a comparison, **View stay A** and **View stay B** take you to that stay without changing tracking.
+
 Tracking records a stay's first price and lowest observed price since tracking began. Tracked trips do not send email. If you use promo codes, reapply them on the booking site and verify the total before booking. Booking links carry dates and occupancy only.
 
 The watch list, promo codes and data files are public. Keep credentials and private discounts out of the config.
