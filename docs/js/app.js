@@ -57,7 +57,7 @@ export function mount(window) {
     committed: null,
     head: null,
     open: {},
-    showAll: Object.create(null),
+    stayView: new Map(),
     openTrip: {},
     compare: new Map(),
     pick: new Map(),
@@ -140,7 +140,7 @@ export function mount(window) {
     state.active = null;
     state.open = {};
     state.openTrip = {};
-    state.showAll = Object.create(null);
+    state.stayView.clear();
     state.compare.clear();
     state.pick.clear();
     state.notice = null;

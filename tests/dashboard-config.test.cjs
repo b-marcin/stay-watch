@@ -525,7 +525,7 @@ test('edits cannot move check-out into the past even when the start date is unch
   assert.ok(config.checkDraft(draft, today).errors.to);
 });
 
-test('flagged stays are listed beyond the top count, whatever the flag', () => {
+test('Top limits the initial list without changing the alert count', () => {
   const row = {price: 100_000, alert_match: false, recent_lowest: 90_000};
   const cheapest = {...row, check_in: '2026-12-04', price: 99_000};
   const plain = {...row, check_in: '2026-12-05'};
@@ -533,7 +533,7 @@ test('flagged stays are listed beyond the top count, whatever the flag', () => {
   const low = {...row, check_in: '2026-12-07', recent_lowest: 101_000};
   const search = {alert: {under: 1200}, stays: [low, matched, plain, cheapest], top: 1};
   assert.equal(domain.summarize(search).underCount, 1);
-  assert.deepEqual(domain.defaultRows(search), [cheapest, matched, low]);
+  assert.deepEqual(domain.defaultRows(search), [cheapest]);
 });
 
 test('the actual GitHub save performs no PUT when the server config is malformed', async () => {

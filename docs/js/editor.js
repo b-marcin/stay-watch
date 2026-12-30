@@ -166,7 +166,7 @@ export function createEditor({
       topInput.value = d.top;
       topInput.addEventListener("input", function () { d.top = topInput.value; refresh(); });
       topRow.appendChild(topInput);
-      topWrap.appendChild(el("p", { class: "field-hint", text: "Highlighted stays are listed too" }));
+      topWrap.appendChild(el("p", { class: "field-hint", text: "You can still view every stay" }));
     }
     topWrap.appendChild(topErr);
 

@@ -55,13 +55,13 @@ export function createResults({
     }
   }
 
-  /* Reveal the stay's row if Top N hides it, and open it. An open row stays open. The row goes to the top of the
+  /* Reveal the stay's row if a filter hides it, and open it. An open row stays open. The row goes to the top of the
      screen, so the chart and nearby dates below it show too. */
   function showHistory(search, stay) {
     var key = search.id + "|" + stay.key;
     var row = findByAttr("data-row", key);
     if (!row) {
-      state.showAll[search.id] = true;
+      state.stayView.set(search.id, "all");
       state.open[key] = true;
       renderApp();
       row = findByAttr("data-row", key);
@@ -238,17 +238,23 @@ export function createResults({
   }
 
   function staysCard(search, summary) {
-    var all = orderStays(search.stays);
-    var shown = state.showAll[search.id] ? all : defaultRows(search);
-    var card = el("section", { class: "card stays" });
-    var hasAlert = summary.threshold !== null;
-    card.appendChild(el("div", { class: "card-head" }, [
-      el("h3", { text: "Stays" }),
-      kpi("Alert matches", hasAlert && summary.priced > 0 ? String(summary.underCount) : DASH,
-        !hasAlert ? "no alert set" : summary.priced > 0 ? "of " + summary.priced + " priced" : "no prices",
-        "Stays matching the amount and every required filter")
-    ]));
-    var table = el("div", { class: "tbl", role: "table", "aria-label": "Stays for " + search.name });
+    const all = orderStays(search.stays);
+    const top = defaultRows(search, all);
+    const hasAlert = summary.threshold !== null && summary.priced > 0;
+    const views = [];
+    if (top.length < all.length) views.push({ id: "top", label: "Top " + top.length, rows: top });
+    if (hasAlert && all.length > 1 && summary.underCount < all.length) {
+      views.push({ id: "matches", label: "Alert matches " + summary.underCount, rows: all.filter(stay => stay.alert_match) });
+    }
+    views.push({ id: "all", label: "All " + all.length, rows: all });
+
+    const card = el("section", { class: "card stays" });
+    const heading = el("div", { class: "stay-heading" }, [el("h3", { text: "Stays" })]);
+    const head = el("div", { class: "card-head" }, [heading]);
+    const status = el("p", { class: "stay-count", role: "status", "aria-atomic": "true" });
+    if (views.length > 1 || !hasAlert) heading.appendChild(status);
+    card.appendChild(head);
+    const table = el("div", { class: "tbl", role: "table", "aria-label": "Stays for " + search.name });
     table.appendChild(el("div", { class: "tr head", role: "row" }, [
       el("div", { role: "columnheader", text: "Stay" }),
       el("div", { class: "num", role: "columnheader", text: "Total" }),
@@ -256,35 +262,64 @@ export function createResults({
       el("div", { role: "columnheader", text: "Highlights" }),
       el("div", { role: "columnheader", class: "sr-only", text: "Action" })
     ]));
-    var body = el("div", { role: "rowgroup" });
-    shown.forEach(function (stay) {
-      var key = search.id + "|" + stay.key;
-      body.appendChild(stayRow(search, stay));
-      if (state.open[key]) body.appendChild(buildDetail(search, stay, key, nearbyPanel(search, stay)));
-    });
+    const body = el("div", { role: "rowgroup" });
     table.appendChild(body);
     card.appendChild(table);
 
-    var hidden = all.length - shown.length;
-    if (state.showAll[search.id] && search.top !== null && search.top !== undefined && summary.priced > 0) {
-      card.appendChild(footer("Show top " + search.top, "showall|" + search.id, search.id));
-    } else if (hidden > 0) {
-      card.appendChild(footer("Show all " + all.length, "showall|" + search.id, search.id,
-        summary.priced > 0 ? "Top " + search.top + " plus highlighted stays" : ""));
+    // Keep focus on the same button. Chart observers belong to the outgoing rows.
+    function show(view) {
+      for (const option of views) option.button?.setAttribute("aria-pressed", String(option === view));
+      for (const row of body.children) detachChart(row);
+      body.textContent = "";
+      for (const stay of view.rows) {
+        const key = search.id + "|" + stay.key;
+        body.appendChild(stayRow(search, stay));
+        if (state.open[key]) body.appendChild(buildDetail(search, stay, key, nearbyPanel(search, stay)));
+      }
+      table.hidden = !view.rows.length;
+      status.textContent = viewSummary(view, summary, all);
     }
+
+    if (views.length > 1) {
+      const filters = el("div", { class: "seg stay-views", role: "group", "aria-label": "Filter stays for " + search.name });
+      for (const view of views) {
+        view.button = el("button", {
+          type: "button", text: view.label,
+          "data-focus": (view.id === "matches" ? "matches" : "show" + view.id) + "|" + search.id
+        });
+        view.button.addEventListener("click", function () {
+          if (view.button.getAttribute("aria-pressed") === "true") return;
+          state.stayView.set(search.id, view.id);
+          show(view);
+        });
+        filters.appendChild(view.button);
+      }
+      head.appendChild(filters);
+    } else if (hasAlert) {
+      head.appendChild(kpi("Alert matches", String(summary.underCount), "of " + summary.priced + " priced",
+        "Stays matching the amount and every required filter"));
+    }
+    const chosen = views.find(view => view.id === state.stayView.get(search.id));
+    if (!chosen) state.stayView.delete(search.id);
+    show(chosen || views.find(view => view.id === "top") || views.at(-1));
     return card;
   }
 
-  function footer(label, focusKey, searchId, note) {
-    var bar = el("div", { class: "tfoot" });
-    var button = el("button", { type: "button", class: "link", text: label, "data-focus": focusKey });
-    button.addEventListener("click", function () {
-      state.showAll[searchId] = !state.showAll[searchId];
-      renderApp();
-    });
-    bar.appendChild(button);
-    if (note) bar.appendChild(el("span", { text: note }));
-    return bar;
+  function viewSummary(view, summary, all) {
+    if (view.id === "matches") {
+      if (!view.rows.length) return "No stays meet all alert filters. Choose All to see every date.";
+      return view.rows.length === 1 ? "1 stay meets all alert filters" : view.rows.length + " stays meet all alert filters";
+    }
+    if (summary.threshold !== null && summary.priced) {
+      if (summary.underCount === all.length) return "All " + all.length + " stays meet all alert filters";
+      const below = all.filter(stay => isPriced(stay) && stay.price < summary.threshold).length;
+      if (below > summary.underCount) {
+        return below + " below " + formatPln(summary.threshold) + " · " + summary.underCount + " matching all filters";
+      }
+    }
+    if (view.id === "top") return "Lowest totals first · " + summary.priced + " priced";
+    if (!summary.priced) return all.length + " sold out";
+    return summary.priced + " priced" + (summary.soldOut ? " · " + summary.soldOut + " sold out" : "");
   }
 
   function kpi(label, value, sub, tip, extraClass) {
