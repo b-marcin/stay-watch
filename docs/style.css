@@ -161,11 +161,13 @@ body:has(.pop[open]) { overflow: hidden; }
 .howto { margin: 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
 .howto li + li { margin-top: 4px; }
 .howto a { color: var(--accent); font-weight: 500; }
-.pick-copy { display: grid; align-content: start; }
-.setup-booking { text-align: left; }
+/* Wrap the labels within one row on narrow cards, sharing the 16px gap. */
+.pick-links .setup-booking, .pick-links .setup-booking + .link {
+  max-width: calc(50% - 8px); text-align: left; text-wrap: balance;
+}
 @media (pointer: coarse) {
   #gear { width: 44px; height: 44px; }
-  .pick-acts:has(.setup-booking) .btn { min-height: 44px; }
+  .pick-acts .btn { min-height: 44px; }
 }
 
 .btn {

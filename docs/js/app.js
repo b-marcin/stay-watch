@@ -120,8 +120,7 @@ export function mount(window) {
     return !sampleName && !!state.token && isValidRepo(state.repo) && !state.tokenInvalid;
   }
 
-  function reloadConnection(keepSelection = false) {
-    state.connection = {};
+  function reloadConnection(keepSelection = false, verifiedFiles) {
     if (sampleName) {
       renderApp();
       return;
@@ -148,7 +147,7 @@ export function mount(window) {
     state.compare.clear();
     state.notice = null;
     state.latest = null;
-    return load();
+    return load({verifiedFiles});
   }
 
   /* Edit controls: when GitHub is not connected, the click opens the settings popover instead. */
@@ -468,7 +467,7 @@ export function mount(window) {
   const { showTip, hideTip } = createTooltip(window);
   const { openPop, markTokenInvalid, restore, syncControls } = createSettings({
     window, state, sampleName, hideTip, renderApp, reloadConnection, findByAttr,
-    load: () => load(), refresh: () => refresh()
+    load: options => load(options), refresh: () => refresh()
   });
   const { load, runEdit, refresh } = createSync({
     window, state, sampleName, renderApp, apiReady, markTokenInvalid, requireConnected

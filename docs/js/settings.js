@@ -2,13 +2,18 @@ import {
   isValidSlug
 } from "./domain.js";
 import {
-  repoFromLocation, isValidRepo, isFineGrainedToken, maskToken, ghErrorText, ghFileUrl, ghHeaders
+  repoFromLocation, isValidRepo, isFineGrainedToken, maskToken, ghErrorText, ghFileUrl, ghHeaders, verifyConnection
 } from "./repository.js";
 
 const SLUG_KEY = "stayWatch.bookingSlug";
 const TOKEN_KEY = "stayWatch.githubToken";
 const REPO_KEY = "stayWatch.githubRepo";
-const TOKEN_REJECTED = ghErrorText(401) + " Connect again with a new token.";
+
+function readError(status) {
+  if (status === 401) return ghErrorText(401) + " Connect again with a new token.";
+  if (status === 403) return "GitHub denied read access (403). Check this token’s access to the repository.";
+  return ghErrorText(status);
+}
 
 /* The booking slug and the GitHub connection are independent browser settings. */
 export function createSettings({window, state, sampleName, hideTip, renderApp, reloadConnection, load, refresh, findByAttr}) {
@@ -41,13 +46,19 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
     return !!state.token;
   }
 
-  /* A 401 from GitHub: the stored token is not accepted. Shown in the settings popover; reads go to Pages until it
-     is connected again or a Test passes. */
-  function markTokenInvalid() {
-    state.connection = {}; // Discard any test started before this rejection.
+  function rejectsSavedAccess(status, repo, token) {
+    return token === state.token && (status === 401 ||
+      ([403, 404].includes(status) && repo.toLowerCase() === state.repo.toLowerCase()));
+  }
+
+  // Keep the published prices readable while editing access is unavailable.
+  let rejectedStatus;
+  function markTokenInvalid(status = 401) {
+    state.connection = {}; // Discard any test or connection started before this rejection.
+    rejectedStatus = status;
     state.tokenInvalid = true;
     refreshGhFields();
-    setGhStatus(TOKEN_REJECTED, true);
+    setGhStatus(readError(status), true);
   }
 
   var gear = $("gear");
@@ -78,10 +89,18 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
     tokenOn.hidden = !on;
     tokenOff.hidden = on && !state.tokenInvalid;
     tokenMask.textContent = maskToken(state.token);
-    ghSave.textContent = state.tokenInvalid ? "Replace token" : on ? "Save changes" : "Connect";
+    ghTest.hidden = !!state.connection.done;
+    if (state.connection.done) ghSave.textContent = "Done";
+    else if (state.tokenInvalid) ghSave.textContent = rejectedStatus === 401 ? "Replace token" : "Reconnect";
+    else ghSave.textContent = on ? "Save changes" : "Connect";
+    syncControls();
     if (sampleName) {
       $("ghPurpose").textContent = "Sample mode. Changes stay on this page. No GitHub requests are sent.";
       $("tokenHint").textContent = "Use sample data only. Keep real tokens out of this demo.";
+    } else {
+      $("tokenHint").textContent = state.tokenInvalid && rejectedStatus !== 401
+        ? "Leave blank to retry the saved token or enter a replacement."
+        : "Use a trusted device. This browser stores the token.";
     }
   }
 
@@ -94,6 +113,7 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
   }
 
   function openPop(section, trigger = document.activeElement) {
+    state.connection = {};
     returnKey = trigger?.getAttribute("data-focus");
     hideTip();
     showSection(section);
@@ -104,7 +124,7 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
     tokenInput.value = "";
     tokenInput.removeAttribute("aria-invalid");
     refreshGhFields();
-    if (state.tokenInvalid) setGhStatus(TOKEN_REJECTED, true);
+    if (state.tokenInvalid) setGhStatus(readError(rejectedStatus), true);
     else setGhStatus("", false);
     pop.hidden = false;
     pop.showModal?.();
@@ -114,6 +134,7 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
   }
 
   function closePop() {
+    state.connection = {};
     pop.close?.();
     pop.hidden = true;
     gear.setAttribute("aria-expanded", "false");
@@ -204,9 +225,10 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
     input.focus();
   }
 
-  function saveConnection(event) {
+  async function saveConnection(event) {
     event.preventDefault();
-    if (state.busy) return;
+    if (state.busy || state.connection.connecting) return;
+    if (state.connection.done) return closePop();
     var repo = repoInput.value.trim();
     if (!isValidRepo(repo)) {
       return invalid(repoInput, "Use owner/repo.");
@@ -219,28 +241,60 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
     const sameDashboard = !isConnected() && repo.toLowerCase() ===
       repoFromLocation(window.location.hostname, window.location.pathname).toLowerCase();
     const replacing = state.tokenInvalid;
-    let storedToken = true;
-    if (!isConnected() || replacing) {
-      var typed = tokenInput.value.trim();
-      if (!isFineGrainedToken(typed)) {
-        return invalid(tokenInput, "Use a fine-grained token that starts with github_pat_.");
-      }
-      state.token = typed;
-      state.tokenInvalid = false;
-      storedToken = storeSet(TOKEN_KEY, typed);
-      tokenInput.removeAttribute("aria-invalid");
-      tokenInput.value = "";
+    const reuse = isConnected() && !(replacing && rejectedStatus === 401);
+    const token = tokenInput.value.trim() || (reuse ? state.token : "");
+    if (!isFineGrainedToken(token)) {
+      return invalid(tokenInput, "Use a fine-grained token that starts with github_pat_.");
     }
-    state.connection = {};
+    tokenInput.removeAttribute("aria-invalid");
+    const held = {connecting: true};
+    state.connection = held;
+    syncControls();
+    setGhStatus("Connecting…", false);
+    let verifiedFiles;
+    if (!sampleName) {
+      try {
+        verifiedFiles = await verifyConnection(fetch, {repo, token});
+      } catch (error) {
+        if (held !== state.connection) return;
+        state.connection = {};
+        syncControls();
+        if (rejectsSavedAccess(error.status, repo, token)) {
+          markTokenInvalid(error.status);
+          renderApp();
+          return;
+        }
+        const message = error.status ? readError(error.status) : error instanceof TypeError
+          ? "Couldn't reach GitHub. Check your connection and try again."
+          : "Couldn't read this dashboard. Check the repository and its config.json.";
+        if (error.status === 401 || (error.status === 403 && !tokenOff.hidden)) invalid(tokenInput, message);
+        else if (error.status === 404) invalid(repoInput, message);
+        else {
+          setGhStatus(message, true);
+          if (!$("ghForm").hidden) ghSave.focus();
+        }
+        return;
+      }
+      if (held !== state.connection) return;
+    }
+
+    // Keep the previous dashboard, draft and saved credentials until verification succeeds.
+    state.connection = {done: true};
+    state.token = token;
+    state.tokenInvalid = false;
     state.repo = repo;
+    tokenInput.value = "";
+    const storedToken = storeSet(TOKEN_KEY, token);
     const storedRepo = storeSet(REPO_KEY, repo);
     refreshGhFields();
-    setGhStatus(sampleName ? "Saved on this sample page." : storedToken && storedRepo
-      ? "Settings saved in this browser." : "Browser storage unavailable. Settings apply to this page only.", false);
-    if (changed) return reloadConnection(sameDashboard);
+    const storage = storedToken && storedRepo ? "" : " Browser storage unavailable. Settings apply to this page only.";
+    setGhStatus(sampleName ? "Saved on this sample page." :
+      "Connected. GitHub read access confirmed. Write access is checked on your first save." + storage, false);
+    if (!$("ghForm").hidden) ghSave.focus();
+    if (changed) return reloadConnection(sameDashboard, verifiedFiles);
     if (replacing) {
       if (state.editing) renderApp();
-      else return load();
+      else return load({verifiedFiles});
     }
   }
 
@@ -251,6 +305,7 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
       state.connection = {};
       input.removeAttribute("aria-invalid");
       setGhStatus("", false);
+      refreshGhFields();
     });
   });
 
@@ -277,25 +332,23 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
       if (held !== state.connection) return;
       if (res.ok) {
         const saved = token === state.token && repo.toLowerCase() === state.repo.toLowerCase();
-        const restored = saved && state.tokenInvalid;
+        const restored = saved && state.tokenInvalid && rejectedStatus === 401;
         if (restored) state.tokenInvalid = false;
         refreshGhFields();
-        setGhStatus("config.json is readable. " + (saved
+        setGhStatus("config.json is readable. " + (saved && !state.tokenInvalid
           ? "Write access was not tested."
           : "Choose " + ghSave.textContent + " to save these settings."), false);
         if (restored) {
           renderApp();
           return refresh();
         }
-      } else if (res.status === 401 && token === state.token) {
-        markTokenInvalid();
+      } else if (rejectsSavedAccess(res.status, repo, token)) {
+        markTokenInvalid(res.status);
         renderApp();
       } else if (res.status === 401) {
         invalid(tokenInput, "GitHub rejected this token. Check it or create a new one.");
-      } else if (res.status === 403) {
-        setGhStatus("GitHub denied read access. Check this token’s permissions for the repository.", true);
       } else {
-        setGhStatus(ghErrorText(res.status), true);
+        setGhStatus(readError(res.status), true);
       }
     } catch (e) {
       if (held === state.connection) setGhStatus("Couldn't reach GitHub.", true);
@@ -304,6 +357,7 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
 
   ghDisconnect.addEventListener("click", function () {
     if (state.editing || state.busy) return;
+    state.connection = {};
     state.token = "";
     state.tokenInvalid = false;
     storeSet(TOKEN_KEY, "");
@@ -314,7 +368,7 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
   });
 
   pop.addEventListener("click", function (event) {
-    if (event.target !== pop) return;
+    if (event.target !== pop || tokenInput.value) return;
     const box = pop.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right ||
         event.clientY < box.top || event.clientY > box.bottom) closePop();
@@ -346,7 +400,8 @@ export function createSettings({window, state, sampleName, hideTip, renderApp, r
 
   /* A save in progress must finish against the connection it started with. */
   function syncControls() {
-    ghSave.disabled = state.busy;
+    ghSave.disabled = state.busy || !!state.connection.connecting;
+    ghTest.disabled = !!state.connection.connecting;
     ghDisconnect.disabled = state.busy || !!state.editing;
     repoInput.readOnly = !!state.editing;
     $("repoHint").textContent = state.editing

@@ -56,7 +56,7 @@ class Element {
 function page(network, sample = null, host = 'owner.github.io', selectedRepo = '', now = '2026-12-11T12:00:00Z', hash = '') {
   const elements = new Map();
   function get(id) {
-    if (!elements.has(id)) elements.set(id, new Element());
+    if (!elements.has(id)) elements.set(id, new Element('div', document));
     return elements.get(id);
   }
   const nodes = () => [...get('app').tree()];

@@ -105,7 +105,7 @@ test('the history link takes an optional label for priced stays only', () => {
   const make = () => el('div');
   const label = (shown, options) => {
     const board = createBoard({ state: { pick: new Map([['s', shown.key]]) }, el, window: {}, kpi: make, bookAction: make,
-      trackButton: make, flagChips: make, starIcon: make, showHistory() {}, openPair() {}, ...options });
+      bookingSetup: make, trackButton: make, flagChips: make, starIcon: make, showHistory() {}, openPair() {}, ...options });
     const search = { id: 's', name: 'Test', adults: 2, stays: [shown] };
     return [...board(search, summarize(search)).tree()].find(node => node.attrs['data-focus']?.startsWith('history|')).attrs.text;
   };
@@ -263,14 +263,21 @@ test('unknown terms read Not listed and are never marked the same', async () => 
 });
 
 test('the main action books with a slug, and copies dates without one', async () => {
-  const rows = week(), app = await start(published(rows));
+  const rows = [...week(), stay(15, null)], app = await start(published(rows));
   cell(app, rows[2]).dispatch();
   assert.match(booking(app)[0].attrs.href, /\/example\/.*check-in=2026-12-13&check-out=2026-12-15&r1_adults=2/);
   assert.equal(app.fields('pick-slug|s').length, 0);
   app.get('slugClear').dispatch();
   assert.equal(booking(app).length, 0);
   assert.equal(app.field('pick-act|s').textContent, 'Copy dates');
-  assert.equal(app.field('pick-slug|s').textContent, 'Set up booking link');
+  const setup = app.field('pick-slug|s');
+  assert.equal(setup.textContent, 'Set up booking link');
+  assert.equal(app.fields('pick-slug|s').length, 1, 'only the chosen stay offers setup');
+  assert.ok(setup.parent === app.field('history|s|' + rows[2].key).parent);
+  assert.ok(setup.parent === app.field('pick-compare|s').parent);
+  assert.equal(app.field('pick-act|s').parent.className, 'pick-acts');
+  cell(app, rows[4]).dispatch();
+  assert.equal(app.fields('pick-slug|s').length, 0, 'sold out stays cannot be booked');
 });
 
 test('the required-nights hint follows the selection, and each edit control has its starting field', async () => {

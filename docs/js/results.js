@@ -22,7 +22,7 @@ export function createResults({
   const { disconnectObservers, detachChart, buildDetail, tripDetail } =
     createCharts({window, state, el, svgEl, showTip, hideTip});
   const boardPanel = createBoard({
-    state, el, window, kpi, bookAction, trackButton, flagChips, starIcon, showHistory, openPair,
+    state, el, window, kpi, bookAction, bookingSetup, trackButton, flagChips, starIcon, showHistory, openPair,
     historyLabel: "History & nearby dates"
   });
 
@@ -106,20 +106,20 @@ export function createResults({
     return copy;
   }
 
+  function bookingSetup(searchId) {
+    if (state.slug) return null;
+    const setup = el("button", {
+      type: "button", class: "link setup-booking", text: "Set up booking link",
+      "aria-haspopup": "dialog", "aria-controls": "pop", "data-focus": "pick-slug|" + searchId
+    });
+    setup.addEventListener("click", () => openPop("booking", setup));
+    return setup;
+  }
+
   /* Book when the slug is known, else copy the dates. pickFocus is the focus key of the board's own, filled action. */
   function bookAction(stay, adults, pickFocus) {
     var url = bookUrl(state.slug, stay, adults);
-    if (!url) {
-      const copy = copyButton(stay, adults, pickFocus);
-      if (!pickFocus?.startsWith("pick-act|")) return copy;
-      const setup = el("button", {
-        type: "button", class: "link setup-booking", text: "Set up booking link",
-        "aria-haspopup": "dialog", "aria-controls": "pop",
-        "data-focus": pickFocus.replace("pick-act|", "pick-slug|")
-      });
-      setup.addEventListener("click", () => openPop("booking", setup));
-      return el("div", { class: "pick-copy" }, [copy, setup]);
-    }
+    if (!url) return copyButton(stay, adults, pickFocus);
     var text = pickFocus ? "Book these dates" : "Book";
     var link = el("a", {
       class: "btn" + (pickFocus ? " primary" : ""),
