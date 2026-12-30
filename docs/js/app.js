@@ -121,8 +121,7 @@ export function mount(window) {
     return !sampleName && !!state.token && isValidRepo(state.repo) && !state.tokenInvalid;
   }
 
-  function reloadConnection() {
-    state.connection = {};
+  function reloadConnection(keepSelection = false, verifiedFiles) {
     if (sampleName) {
       renderApp();
       return;
@@ -138,15 +137,18 @@ export function mount(window) {
     state.historyFailed = false;
     state.unavailable = null;
     state.pending = null;
-    state.active = null;
+    // Connecting to this same public dashboard can keep the selected IDs, never the prices.
+    if (!keepSelection) {
+      state.active = null;
+      state.pick.clear();
+    }
     state.open = {};
     state.openTrip = {};
     state.stayView.clear();
     state.compare.clear();
-    state.pick.clear();
     state.notice = null;
     state.latest = null;
-    return load();
+    return load({verifiedFiles});
   }
 
   /* Edit controls: when GitHub is not connected, the click opens the settings popover instead. */
@@ -154,17 +156,17 @@ export function mount(window) {
     return !!sampleName || apiReady();
   }
 
-  function requireConnected() {
+  function requireConnected(trigger) {
     if (state.busy || state.loading) return false;
     if (canEdit()) return true;
-    openPop(CONNECT_HINT);
+    openPop("github", trigger);
     return false;
   }
 
   function guard(fn) {
     return function (event) {
       if (event && event.stopPropagation) event.stopPropagation();
-      if (!requireConnected()) return;
+      if (!requireConnected(event?.currentTarget)) return;
       fn(event);
     };
   }
@@ -238,8 +240,8 @@ export function mount(window) {
     });
   }
 
-  function addSearchFlow() {
-    if (state.editing || !requireConnected()) return;
+  function addSearchFlow(event) {
+    if (!requireConnected(event.currentTarget) || state.editing) return;
     const id = newSearchId();
     activeBeforeAdd = state.active;
     state.creating = defaultSearch(state.config, id, todayIso(nowMs()));
@@ -326,9 +328,11 @@ export function mount(window) {
     var connected = canEdit();
     var button = el("button", {
       type: "button",
-      class: connected ? "btn add" : "link",
-      text: connected ? "Add search" : CONNECT_HINT,
-      disabled: !!state.editing || state.configError,
+      class: connected ? "btn add" : "link setup-edit",
+      text: connected ? "Add search" : state.tokenInvalid ? "Reconnect GitHub" : CONNECT_HINT,
+      "aria-haspopup": connected ? null : "dialog",
+      "aria-controls": connected ? null : "pop",
+      disabled: connected && (!!state.editing || state.configError),
       "data-focus": "add"
     });
     button.addEventListener("click", addSearchFlow);
@@ -471,15 +475,15 @@ export function mount(window) {
 
   const { showTip, hideTip } = createTooltip(window);
   const { openPop, markTokenInvalid, restore, syncControls } = createSettings({
-    window, state, sampleName, hideTip, renderApp, reloadConnection,
-    load: () => load(), refresh: () => refresh()
+    window, state, sampleName, hideTip, renderApp, reloadConnection, findByAttr,
+    load: options => load(options), refresh: () => refresh()
   });
   const { load, runEdit, refresh } = createSync({
     window, state, sampleName, renderApp, apiReady, markTokenInvalid, requireConnected
   });
   const { comparePanel, nearbyPanel, openPair } = createComparison({ state, el, renderApp, findByAttr });
   const { disconnectObservers, trackedSection, searchMeta, pendingLine, scanCard, staysCard, boardPanel } = createResults({
-    CONNECT_HINT, state, sampleName, nowMs, el, svgEl, findByAttr, isConnected: canEdit, requireConnected, guard,
+    CONNECT_HINT, state, sampleName, nowMs, el, svgEl, findByAttr, isConnected: canEdit, requireConnected, guard, openPop,
     showTip, hideTip, renderApp, window, document, runEdit, navigator, nearbyPanel, openPair
   });
   const editorPanel = createEditor({

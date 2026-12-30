@@ -116,16 +116,16 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     });
   }
 
-  async function read() {
+  async function read(verifiedFiles) {
     const epoch = ++generation;
     reading = true;
     cancelPoll();
     try {
       const connection = {repo: state.repo, token: state.token};
-      function onRejected() {
-        if (epoch === generation && connection.token === state.token) markTokenInvalid();
+      function onRejected(status) {
+        if (epoch === generation && connection.token === state.token) markTokenInvalid(status);
       }
-      const files = await readFiles({
+      const files = verifiedFiles ?? await readFiles({
         fetch, connection, sampleName,
         location: window.location, useApi: apiReady(), onRejected
       });
@@ -159,11 +159,11 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
     }
   }
 
-  function load() {
+  function load({verifiedFiles} = {}) {
     if (state.busy || state.editing) return;
     state.loading = true;
     renderApp();
-    return read();
+    return read(verifiedFiles);
   }
 
   function refresh() {

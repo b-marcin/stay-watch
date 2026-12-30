@@ -127,34 +127,48 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
   background: var(--accent); box-shadow: 0 0 0 2px var(--card);
 }
 .pop {
-  position: absolute; right: 0; top: calc(100% + 8px); z-index: 30;
-  width: min(340px, calc(100vw - 32px)); max-height: calc(100vh - 96px); overflow: auto; padding: 14px; border-radius: 14px;
-  background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-pop);
+  position: fixed; inset: 0; margin: auto; width: min(420px, 100% - 24px);
+  max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain;
+  padding: clamp(14px, 4vw, 22px); border-radius: 18px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); box-shadow: var(--shadow-pop);
 }
-.pop h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
-.pop-sec + .pop-sec { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
-.pop-hint {
-  margin: 0 0 12px; padding: 8px 10px; border-radius: 10px; font-size: 13px; color: var(--ink);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-.pop label, .pop .lbl { display: block; margin-bottom: 6px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.pop::backdrop { background: rgb(12 17 30 / .38); }
+body:has(.pop[open]) { overflow: hidden; }
+.pop-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pop-head h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
+.pop-head .link, .pop .btn, .link.setup-booking, .link.setup-edit { min-height: 44px; }
+.pop-head .link { min-width: 44px; font-size: 14px; }
+.pop .seg { margin-top: 8px; }
+.pop .seg button { height: auto; min-height: 44px; padding: 4px; white-space: normal; font-weight: 550; }
+.pop-sec > p:first-child { margin: 16px 0; color: var(--ink-2); }
+.pop label, .pop .lbl { display: block; margin: 14px 0 6px; font-size: 14px; font-weight: 600; }
 .pop input {
-  width: 100%; height: 36px; padding: 0 10px; border-radius: 10px; background: var(--card);
-  border: 1px solid var(--line-strong); font-size: 14px;
+  width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 10px; font-size: 16px;
+  border: 1px solid color-mix(in srgb, var(--muted) 80%, var(--card)); background: var(--card);
 }
+.pop input::placeholder { opacity: 1; }
+.pop input:read-only { background: var(--soft); }
 .pop input[aria-invalid="true"] { border-color: var(--down); }
-.pop .hint { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
-.pop .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-.pop .masked {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px;
-  padding: 0 6px 0 10px; border-radius: 10px; border: 1px solid var(--line-strong);
-}
-.pop .masked code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.pop .form-status { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.pop .hint { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.pop .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.pop .btn { font-size: 14px; }
+.pop .masked { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.pop .masked code { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.pop .form-status { margin: 12px 0 0; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+.pop .form-status:empty { margin: 0; }
 .pop .form-status.error { color: var(--down); }
-.howto { margin: 12px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
-.howto li + li { margin-top: 3px; }
+.token-help summary { color: var(--accent); font-weight: 500; cursor: pointer; min-height: 44px; padding: 12px 0; }
+.howto { margin: 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
+.howto li + li { margin-top: 4px; }
 .howto a { color: var(--accent); font-weight: 500; }
+/* Wrap the labels within one row on narrow cards, sharing the 16px gap. */
+.pick-links .setup-booking, .pick-links .setup-booking + .link {
+  max-width: calc(50% - 8px); text-align: left; text-wrap: balance;
+}
+@media (pointer: coarse) {
+  #gear { width: 44px; height: 44px; }
+  .pick-acts .btn { min-height: 44px; }
+}
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 12px;
@@ -761,7 +775,6 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
   .btn, .pick-acts .btn { height: 44px; }
   .icon-btn, .icon-btn.track { width: 44px; height: 44px; }
   .link { min-height: 44px; }
-  .pop .masked { height: auto; min-height: 50px; }
   .pick-label .link { margin-block: -12px; }
   .days button, .step-btn { height: 44px; }
   .step-btn { width: 44px; }

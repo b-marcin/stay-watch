@@ -23,43 +23,55 @@
       <button class="icon-btn" id="gear" type="button" aria-label="Booking link and GitHub" aria-haspopup="dialog" aria-expanded="false" aria-controls="pop" data-tip="Booking link and GitHub">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
       </button>
-      <div class="pop" id="pop" role="dialog" aria-label="Booking link and GitHub" hidden>
-        <p class="pop-hint" id="popHint" hidden></p>
-        <div class="pop-sec">
-          <h4>Booking link</h4>
+      <dialog class="pop" id="pop" aria-labelledby="popTitle" hidden>
+        <div class="pop-head">
+          <h2 id="popTitle">Settings</h2>
+          <button class="link" id="popClose" type="button" aria-label="Close settings">Close</button>
+        </div>
+        <div class="seg" role="group" aria-label="Settings section">
+          <button id="bookingSection" type="button" aria-controls="bookingSettings" aria-pressed="true">Booking link</button>
+          <button id="githubSection" type="button" aria-controls="ghForm" aria-pressed="false">GitHub editing</button>
+        </div>
+        <div class="pop-sec" id="bookingSettings">
+          <p>Open the hotel’s booking page with your dates and guest count. You can still copy dates without a link.</p>
           <label for="slug">Booking slug</label>
-          <input id="slug" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="80" aria-describedby="slugHint">
-          <p class="hint" id="slugHint">Letters, digits, - or _</p>
+          <input id="slug" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="80" aria-describedby="slugHint slugError">
+          <p class="hint" id="slugHint">Copy the hotel ID just after <code>/pl/</code> in its booking URL. The slug stays in this browser.</p>
+          <p class="form-status error" id="slugError" role="alert"></p>
           <div class="actions">
             <button class="btn" id="slugClear" type="button" hidden>Remove</button>
-            <button class="btn primary" id="slugSave" type="button">Save</button>
+            <button class="btn primary" id="slugSave" type="button">Save booking link</button>
           </div>
         </div>
-        <form class="pop-sec" id="ghForm" autocomplete="off">
-          <h4>GitHub</h4>
+        <form class="pop-sec" id="ghForm" method="dialog" autocomplete="off" hidden>
+          <p id="ghPurpose">Connect to edit searches, set email alerts and track trips. Changes are public.</p>
           <label for="repo">Repository</label>
-          <input id="repo" name="repo" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="201" placeholder="owner/repo" aria-describedby="repoHint">
-          <p class="hint" id="repoHint">Filled from the page address</p>
+          <input id="repo" name="repo" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="201" placeholder="owner/repo" aria-describedby="repoHint ghStatus">
+          <p class="hint" id="repoHint">Use the owner and repository name, separated by a slash.</p>
           <div id="tokenOn" hidden>
             <p class="lbl">Token</p>
             <div class="masked"><code id="tokenMask"></code><button class="btn" id="ghDisconnect" type="button">Disconnect</button></div>
           </div>
           <div id="tokenOff">
             <label for="token">Fine-grained token</label>
-            <input id="token" name="token" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200" placeholder="github_pat_…">
+            <input id="token" name="token" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="266" placeholder="github_pat_…" aria-describedby="tokenHint ghStatus">
+            <p class="hint" id="tokenHint">Use a trusted device. This browser stores the token.</p>
+            <details class="token-help">
+              <summary>How to create a token</summary>
+              <ol class="howto">
+                <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a fine-grained token on GitHub</a>.</li>
+                <li>Give it access to this repository only.</li>
+                <li>Set Contents to Read and write.</li>
+              </ol>
+            </details>
           </div>
+          <p class="form-status" id="ghStatus" role="status"></p>
           <div class="actions">
-            <button class="btn" id="ghTest" type="button">Test</button>
+            <button class="btn" id="ghTest" type="button">Test access</button>
             <button class="btn primary" id="ghSave" type="submit">Connect</button>
           </div>
-          <p class="form-status" id="ghStatus" role="status" hidden></p>
-          <ol class="howto">
-            <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a fine-grained token</a></li>
-            <li>Repository access: this repository only.</li>
-            <li>Permissions: Contents, Read and write.</li>
-          </ol>
         </form>
-      </div>
+      </dialog>
     </div>
   </header>
   <div class="banner" id="banner" hidden></div>

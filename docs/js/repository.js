@@ -149,10 +149,14 @@ export function createWriter({state, sampleName, fetch, onRejected}) {
 
 const github = "https://api.github.com/repos/";
 
+function httpError(status) {
+  return Object.assign(new Error(ghErrorText(status)), {status});
+}
+
 async function fetchFile(fetch, url, headers) {
   const response = await fetch(url, {headers, cache: "no-store"});
   if (response.status === 404) return null;
-  if (!response.ok) throw Object.assign(new Error(ghErrorText(response.status)), {status: response.status});
+  if (!response.ok) throw httpError(response.status);
   const bytes = new Uint8Array(await response.arrayBuffer());
   return {bytes, value: JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(bytes))};
 }
@@ -167,7 +171,8 @@ function failedScan(error, onRejected) {
 async function lastCommit(fetch, connection, query) {
   const url = github + connection.repo + "/commits?per_page=1" + query;
   const result = await fetchFile(fetch, url, ghHeaders(connection.token, false));
-  const commit = result?.value?.[0];
+  if (!result) throw httpError(404);
+  const commit = result.value?.[0];
   if (!commit?.sha || !Number.isFinite(Date.parse(commit.commit?.committer?.date))) {
     throw new Error("Missing GitHub commit identity.");
   }
@@ -189,7 +194,7 @@ async function fromGitHub(fetch, connection, onRejected) {
     }),
     lastCommit(fetch, connection, "&path=docs/config.json&sha=" + ref)
   ]);
-  if (!config) throw new Error(ghErrorText(404));
+  if (!config) throw httpError(404);
   const scanned = latest?.value?.config_revision;
   let scannedConfig = null;
   if (typeof scanned === "string" && scanned !== await configHash(config.bytes)) {
@@ -206,6 +211,14 @@ async function fromGitHub(fetch, connection, onRejected) {
     config, latest, history, scannedConfig, head: head.sha,
     committed: Date.parse(change.commit.committer.date), source: "api"
   };
+}
+
+// A public Pages copy can keep prices visible, but cannot verify a new connection.
+// Return the pinned files so the dashboard can use this exact read after Connect.
+export async function verifyConnection(fetch, connection) {
+  const files = await fromGitHub(fetch, connection, () => { throw httpError(401); });
+  if (!readConfig(files.config.value)) throw new Error("Unusable config.json");
+  return files;
 }
 
 // Committer clocks can run backwards; ancestry cannot. Null when GitHub can't say.
@@ -226,7 +239,7 @@ export async function readFiles({fetch, connection, sampleName, location, useApi
     try {
       return await fromGitHub(fetch, connection, onRejected);
     } catch (error) {
-      if (error.status === 401) onRejected();
+      if ([401, 403, 404].includes(error.status)) onRejected(error.status);
     }
   }
   if (!sampleName && connection.token) {

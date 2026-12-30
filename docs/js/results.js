@@ -16,13 +16,13 @@ import { createBoard } from "./board.js";
 import { term, terms } from "./comparison.js";
 
 export function createResults({
-  CONNECT_HINT, state, sampleName, nowMs, el, svgEl, findByAttr, isConnected, requireConnected, guard,
+  CONNECT_HINT, state, sampleName, nowMs, el, svgEl, findByAttr, isConnected, requireConnected, guard, openPop,
   showTip, hideTip, renderApp, window, document, runEdit, navigator, nearbyPanel, openPair
 }) {
   const { disconnectObservers, detachChart, buildDetail, tripDetail } =
     createCharts({window, state, el, svgEl, showTip, hideTip});
   const boardPanel = createBoard({
-    state, el, window, kpi, bookAction, trackButton, flagChips, starIcon, showHistory, openPair,
+    state, el, window, kpi, bookAction, bookingSetup, trackButton, flagChips, starIcon, showHistory, openPair,
     historyLabel: "History & nearby dates"
   });
 
@@ -106,6 +106,16 @@ export function createResults({
     return copy;
   }
 
+  function bookingSetup(searchId) {
+    if (state.slug) return null;
+    const setup = el("button", {
+      type: "button", class: "link setup-booking", text: "Set up booking link",
+      "aria-haspopup": "dialog", "aria-controls": "pop", "data-focus": "pick-slug|" + searchId
+    });
+    setup.addEventListener("click", () => openPop("booking", setup));
+    return setup;
+  }
+
   /* Book when the slug is known, else copy the dates. pickFocus is the focus key of the board's own, filled action. */
   function bookAction(stay, adults, pickFocus) {
     var url = bookUrl(state.slug, stay, adults);
@@ -170,7 +180,7 @@ export function createResults({
     button.addEventListener("click", function (event) {
       event.stopPropagation();
       if (!on && checkInPassed(stay)) return renderApp();
-      if (!requireConnected()) return;
+      if (!requireConnected(button)) return;
       const entry = trackedEntry(search, stay, todayIso(nowMs()));
       return runEdit("tracked", function (c) {
         if (!on && checkInPassed(stay)) throw new Error("Check-in has passed.");
@@ -431,11 +441,6 @@ export function createResults({
       el("h2", { id: "trackedHead", text: "Tracked trips" }),
       rows.length ? el("p", { class: "sec-note", text: "Page only, no email" }) : null
     ]);
-    if (!isConnected()) {
-      var connect = el("button", { type: "button", class: "link", text: CONNECT_HINT, "data-focus": "connect|tracked" });
-      connect.addEventListener("click", function () { requireConnected(); });
-      head.appendChild(connect);
-    }
     section.appendChild(head);
     var status = pendingLine("tracked");
     if (status) section.appendChild(status);

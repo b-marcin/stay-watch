@@ -23,7 +23,7 @@ function setTabStop(cells, date) {
    this page view only. Without a pick, or when the picked date has left the results, the cheapest stay shows.
    historyLabel names the history link of a priced stay. A sold-out stay always says "Price history". */
 export function createBoard({
-  state, el, window, kpi, bookAction, trackButton, flagChips, starIcon, showHistory, openPair,
+  state, el, window, kpi, bookAction, bookingSetup, trackButton, flagChips, starIcon, showHistory, openPair,
   historyLabel = "Price history"
 }) {
   function link(label, focusKey, act) {
@@ -227,6 +227,7 @@ export function createBoard({
           trackButton(search, stay, true)
         ]),
         el("div", { class: "pick-links" }, [
+          priced ? bookingSetup(search.id) : null,
           history,
           priced && stay !== cheapest
             ? link("Compare with cheapest", "pick-compare|" + search.id, function () { openPair(search, stay, cheapest); }) : null
