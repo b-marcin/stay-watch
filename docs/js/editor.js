@@ -63,7 +63,9 @@ export function createEditor({
       showError(underInput, alertUnderErr, check.errors.alertUnder);
       showError(againInput, alertAgainErr, check.errors.alertAgain);
       showError(dropInput, alertDropErr, check.errors.alertDrop);
-      alertOptions.hidden = !active;
+      // Editing the price can pass through an empty or invalid value on
+      // every keystroke. Keep the criteria in place and disable their inputs.
+      alertOptions.setAttribute("aria-disabled", String(!active));
       const hint = check.errors.alertUnder ? "" : active ? "Clear the limit to turn off emails."
         : d.original.alert.under ? "Saving will remove this email alert." : "Leave blank to watch prices without email.";
       if (alertHint.textContent !== hint) alertHint.textContent = hint;
@@ -166,9 +168,9 @@ export function createEditor({
       topInput.value = d.top;
       topInput.addEventListener("input", function () { d.top = topInput.value; refresh(); });
       topRow.appendChild(topInput);
-      topWrap.appendChild(el("p", { class: "field-hint", text: "You can still view every stay" }));
     }
     topWrap.appendChild(topErr);
+    topWrap.appendChild(el("p", { class: "field-hint", text: d.topAll ? "Every stay will be listed" : "You can still view every stay" }));
 
     /* The one alert block: price, the again-limit, then the optional filters. Typing updates the draft in place. */
     function numberInput(name, label, value, min, max, focus, onInput) {
@@ -255,7 +257,7 @@ export function createEditor({
       keep.addEventListener("click", function () {
         state.confirmDelete = null;
         renderApp();
-        findByAttr("data-focus", "ed|delete")?.focus();
+        findByAttr("data-focus", "ed|delete")?.focus({preventScroll: true});
       });
       actions = el("div", { class: "ed-actions" }, [
         el("div", { class: "confirm", role: "group", "aria-label": "Confirm delete" }, [el("span", { text: "Delete this search?" }), keep, confirmDelete])
@@ -265,7 +267,7 @@ export function createEditor({
       deleteBtn.addEventListener("click", function () {
         state.confirmDelete = cfg.id;
         renderApp();
-        findByAttr("data-focus", "ed|keep")?.focus();
+        findByAttr("data-focus", "ed|keep")?.focus({preventScroll: true});
       });
       actions = el("div", { class: "ed-actions" }, [state.creating ? null : deleteBtn, preview, cancel, saveBtn]);
     }

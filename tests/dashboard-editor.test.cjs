@@ -18,24 +18,28 @@ test('Add opens a standalone draft without saved results or a premature scan sta
   assert.equal(app.repo.writes.length, 0);
 });
 
-test('a blank email limit hides extra criteria and restoring it preserves the draft', async () => {
+test('a blank email limit disables the criteria in place and restoring it preserves the draft', async () => {
   const app = await connected();
   app.field('add').dispatch();
   const options = byClass(app, 'alert-options');
-  assert.equal(options.hidden, true);
+  assert.equal(options.attrs['aria-disabled'], 'true');
+  assert.equal(app.field('ed|again').disabled, true);
   assert.match(byId(app, 'edAlertHint').textContent, /without email/);
   app.type('ed|under', '1100');
-  assert.equal(options.hidden, false);
+  assert.equal(options.attrs['aria-disabled'], 'false');
+  assert.equal(app.field('ed|again').disabled, false);
   assert.equal(app.field('ed|again').value, '50');
   app.type('ed|again', '75');
   const filter = app.field('ed|discounted');
   filter.checked = true;
   filter.dispatch('change');
   app.type('ed|under', '');
-  assert.equal(options.hidden, true);
+  assert.equal(options.attrs['aria-disabled'], 'true');
+  assert.equal(byClass(app, 'alert-options'), options);
   assert.equal(filter.disabled, true);
   app.type('ed|under', '1250');
-  assert.equal(options.hidden, false);
+  assert.equal(options.attrs['aria-disabled'], 'false');
+  assert.equal(filter.disabled, false);
   assert.equal(filter.checked, true);
   await app.submit();
   const saved = app.repo.config.searches.at(-1);

@@ -19,7 +19,7 @@
   <header class="top">
     <h1>Stay Watch</h1>
     <div class="tools">
-      <span class="pill" id="fresh" hidden><span class="dot" aria-hidden="true"></span><span id="freshText"></span></span>
+      <span class="pill" id="fresh"><span class="dot" aria-hidden="true"></span><span id="freshText">Loading…</span></span>
       <button class="icon-btn" id="gear" type="button" aria-label="Booking link and GitHub" aria-haspopup="dialog" aria-expanded="false" aria-controls="pop" data-tip="Booking link and GitHub">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
       </button>
@@ -56,20 +56,20 @@
             <label for="token">Fine-grained token</label>
             <input id="token" name="token" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="266" placeholder="github_pat_…" aria-describedby="tokenHint ghStatus">
             <p class="hint" id="tokenHint">Use a trusted device. This browser stores the token.</p>
-            <details class="token-help">
-              <summary>How to create a token</summary>
-              <ol class="howto">
-                <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a fine-grained token on GitHub</a>.</li>
-                <li>Give it access to this repository only.</li>
-                <li>Set Contents to Read and write.</li>
-              </ol>
-            </details>
           </div>
           <p class="form-status" id="ghStatus" role="status"></p>
           <div class="actions">
             <button class="btn" id="ghTest" type="button">Test access</button>
             <button class="btn primary" id="ghSave" type="submit">Connect</button>
           </div>
+          <details class="token-help">
+            <summary>How to create a token</summary>
+            <ol class="howto">
+              <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a fine-grained token on GitHub</a>.</li>
+              <li>Give it access to this repository only.</li>
+              <li>Set Contents to Read and write.</li>
+            </ol>
+          </details>
         </form>
       </dialog>
     </div>

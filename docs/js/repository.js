@@ -250,10 +250,12 @@ export async function readFiles({fetch, connection, sampleName, location, useApi
   }
   const prefix = sampleName ? "data-samples/" + sampleName + "/" : "";
   const data = prefix || "data/";
-  const [config, latest, history] = await Promise.all([
+  // The scan and configuration determine the layout. Start history in parallel
+  // but don't hold those smaller responses behind the chart data.
+  const history = fetchFile(fetch, data + "history.json").catch(() => null);
+  const [config, latest] = await Promise.all([
     fetchFile(fetch, prefix + "config.json"),
-    fetchFile(fetch, data + "latest.json").catch(failedScan),
-    fetchFile(fetch, data + "history.json").catch(() => null)
+    fetchFile(fetch, data + "latest.json").catch(failedScan)
   ]);
   if (!config) throw new Error("Missing config.json");
   return {config, latest, history, source: "pages"};

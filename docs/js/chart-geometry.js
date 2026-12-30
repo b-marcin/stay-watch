@@ -58,6 +58,10 @@ function pickAxis(lo, hi, pad) {
 
 const REF_LABEL = { alert: "alert", low: "30-day low", first: "first", lowest: "lowest" };
 
+export function referenceLabel(ref) {
+  return REF_LABEL[ref.kind] + " " + formatPln(ref.value);
+}
+
 /* Geometry for the step chart. Returns null when there is no price to draw. opts.refs holds the
    reference lines: [{kind, value}] with kind alert, low, first or lowest. */
 export function chartGeometry(series, opts) {
@@ -124,7 +128,7 @@ export function chartGeometry(series, opts) {
       kind: r.kind,
       value: r.value,
       y: y,
-      label: REF_LABEL[r.kind] + " " + formatPln(r.value),
+      label: referenceLabel(r),
       anchor: below ? "start" : "end",
       labelY: below ? y + 13 : y - 5
     };

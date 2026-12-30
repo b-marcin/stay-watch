@@ -1514,6 +1514,8 @@ test('expanded rows draw their verified history and release observers on close a
 
 test('expanded histories do not transfer to unrelated repositories with the same keys', async () => {
   const app = await connected();
+  app.repo.history = history(90000);
+  await app.refresh();
   app.nodes().find(n => n.attrs['data-row'] === 's|' + key).dispatch();
   assert.equal(app.observers.size, 1);
   app.get('repo').value = 'owner/another';

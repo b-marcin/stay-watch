@@ -299,6 +299,11 @@ export function createResults({
         });
         view.button.addEventListener("click", function () {
           if (view.button.getAttribute("aria-pressed") === "true") return;
+          // A shorter result must not clamp the page's scroll offset and
+          // move the next filter under the pointer. Reserve only the visible rows.
+          const rect = card.getBoundingClientRect?.();
+          document.getElementById("app").style.minHeight = "";
+          if (rect) card.style.minHeight = Math.max(0, Math.min(rect.height, window.innerHeight - rect.top)) + "px";
           state.stayView.set(search.id, view.id);
           show(view);
         });
@@ -438,19 +443,20 @@ export function createResults({
     var rows = trackRows();
     var section = el("section", { class: "tracked" + (rows.length ? " card" : ""), "aria-labelledby": "trackedHead" });
     var head = el("div", { class: "sec-head" }, [
-      el("h2", { id: "trackedHead", text: "Tracked trips" }),
+      el("h2", { id: "trackedHead", tabindex: "-1", text: "Tracked trips" }),
       rows.length ? el("p", { class: "sec-note", text: "Page only, no email" }) : null
     ]);
     section.appendChild(head);
     var status = pendingLine("tracked");
-    if (status) section.appendChild(status);
     if (!rows.length) {
-      section.appendChild(el("p", { class: "empty-line", text: "Star a stay below to track its price." }));
+      section.appendChild(el("p", { class: "empty-line", text: "Star a stay to track its price." }));
+      if (status) section.appendChild(status);
       return section;
     }
     var grid = el("div", { class: "trips" });
     rows.forEach(function (row) { grid.appendChild(tripCard(row, today)); });
     section.appendChild(grid);
+    if (status) section.appendChild(status);
     return section;
   }
 
@@ -483,8 +489,7 @@ export function createResults({
 
   function scanCard() {
     return el("section", { class: "card scan" }, [
-      el("p", { class: "scan-line", text: state.error ? "Results unavailable right now." : "Awaiting scan" }),
-      state.error ? null : el("div", { class: "skel scan-skel", "aria-hidden": "true" })
+      el("p", { class: "scan-line", text: state.error ? "Results unavailable right now." : "Awaiting scan" })
     ]);
   }
 

@@ -169,6 +169,9 @@ export function createBoard({
     const cheapest = summary.cheapest;
     const cells = new Map();
     const panel = el("section", { "aria-label": "Chosen stay" });
+    const filtered = search.stays.some(stay => isPriced(stay) && summary.threshold !== null &&
+      stay.price < summary.threshold && !stay.alert_match);
+    const longPrice = search.stays.some(stay => isPriced(stay) && formatPln(stay.price).length > 8);
     const bar = el("div", { class: "pick-bar", role: "group", "aria-label": "Chosen stay summary" });
     const status = el("p", { class: "sr-only", role: "status" });
     let history = null;
@@ -221,7 +224,12 @@ export function createBoard({
           priced && summary.threshold !== null && stay.price < summary.threshold && !stay.alert_match
             ? el("p", { class: "pick-filter", text: "Below the limit, but other alert filters aren’t met." }) : null
         ]),
-        priced ? el("div", { class: "pick-side" }, [facts(search, stay), termList(stay)]) : null,
+        priced ? el("div", { class: "pick-side" }, [facts(search, stay), termList(stay)]) :
+          cheapest ? el("div", { class: "pick-side sold-info" }, [
+            el("p", { text: "No rooms were available for these dates at the last scan." }),
+            el("p", { text: "Lowest available total · " + formatPln(cheapest.price) + " · " +
+              formatStay(cheapest.check_in, cheapest.check_out) })
+          ]) : null,
         el("div", { class: "pick-acts" }, [
           priced ? bookAction(stay, search.adults, "pick-act|" + search.id) : null,
           trackButton(search, stay, true)
@@ -261,20 +269,15 @@ export function createBoard({
       });
     }
 
-    /* On a phone the panel sits above the calendar. Undo any change in its height, so the tapped date stays put. */
     function choose(stay) {
       if (state.pick.get(search.id) === stay.key) {
         setTabStop(cells, stay.key);
         return;
       }
-      const cell = cells.get(stay.key);
-      const before = cell.getBoundingClientRect?.().top;
       state.pick.set(search.id, stay.key);
       draw();
       status.textContent = formatStay(stay.check_in, stay.check_out) + ", " +
         (isPriced(stay) ? formatPln(stay.price) + ", " + verdict(stay, cheapest) : "sold out");
-      const moved = cell.getBoundingClientRect?.().top - before;
-      if (moved) window.scrollBy(0, moved);
     }
 
     /* Focus returns to the calendar. Scroll only if that date is off screen or behind the bar. */
@@ -293,7 +296,8 @@ export function createBoard({
     const calendar = search.stays.length >= 3 ? calendarCard(search, summary, cells, choose) : null;
     draw();
     // The bar follows the calendar card, so it sticks only while the calendar is on screen.
-    return el("div", { class: "board" + (calendar ? "" : " solo") }, [
+    return el("div", { class: "board" + (calendar ? "" : " solo") +
+      (cheapest ? "" : " all-sold") + (filtered ? " has-filter" : "") + (longPrice ? " long-price" : "") }, [
       panel,
       calendar ? el("div", { class: "board-cal" }, [calendar, bar]) : null,
       status

@@ -2,7 +2,7 @@ import {
   isNumber, formatPln, formatDayMonthTime, alertUnder
 } from "./domain.js";
 import {
-  historySeries, chartGeometry
+  historySeries, chartGeometry, referenceLabel
 } from "./chart-geometry.js";
 
 export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
@@ -13,21 +13,30 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
     observers.clear();
   }
 
-  function attachChart(box, draw, owner) {
+  function attachChart(box, series, refs, owner) {
+    // Both the reference key and the plot occupy their final space before
+    // scrollIntoView or the first ResizeObserver notification.
+    if (!series.points.some(point => point.price !== null)) {
+      box.appendChild(el("p", { class: "cell-note", text: "No prices recorded" }));
+      return;
+    }
+    if (refs.length) box.appendChild(chartKey(refs));
+    const plot = el("div", { class: "chart-plot" });
+    box.appendChild(plot);
     var lastWidth = -1;
     function run() {
-      var width = Math.round(box.clientWidth);
+      var width = Math.round(plot.clientWidth);
       if (width > 0 && width !== lastWidth) {
         lastWidth = width;
-        draw(Math.max(width, 260));
+        drawHistory(plot, series, refs, Math.max(width, 260));
       }
     }
-    run();
     if (window.ResizeObserver) {
       var observer = new window.ResizeObserver(run);
-      observer.observe(box);
+      observer.observe(plot);
       observers.set(owner, observer);
     }
+    run();
   }
 
   function historyRowsFor(historyKey, key) {
@@ -170,11 +179,12 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
   }
 
   /* The reference lines' names and values, above the plot so they never cross the price line. */
-  function chartKey(refLines) {
-    return el("div", { class: "chart-key" }, refLines.map(function (ref) {
+  function chartKey(refs) {
+    return el("div", { class: "chart-key" }, refs.map(function (ref) {
+      const label = referenceLabel(ref);
       return el("span", {}, [
         el("i", { class: "key-" + ref.kind, "aria-hidden": "true" }),
-        ref.label.charAt(0).toUpperCase() + ref.label.slice(1)
+        label.charAt(0).toUpperCase() + label.slice(1)
       ]);
     }));
   }
@@ -186,11 +196,6 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
       height: width < 480 ? 184 : 212,
       refs: refs
     });
-    if (!geo) {
-      box.appendChild(el("p", { class: "cell-note", text: "No prices recorded" }));
-      return;
-    }
-    if (geo.refLines.length) box.appendChild(chartKey(geo.refLines));
     box.appendChild(buildHistorySvg(geo, series));
   }
 
@@ -211,9 +216,7 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
     ]);
     var series = historySeries(historyRows(search, stay), state.latest.scanned_at);
     var refs = refsForStay(search, stay);
-    attachChart(box, function (width) {
-      drawHistory(box, series, refs, width);
-    }, detail);
+    attachChart(box, series, refs, detail);
     return detail;
   }
 
@@ -226,9 +229,7 @@ export function createCharts({window, state, el, svgEl, showTip, hideTip}) {
     var refs = [];
     if (isNumber(live.first_price)) refs.push({ kind: "first", value: live.first_price });
     if (isNumber(live.lowest_seen)) refs.push({ kind: "lowest", value: live.lowest_seen });
-    attachChart(box, function (width) {
-      drawHistory(box, series, refs, width);
-    }, wrap);
+    attachChart(box, series, refs, wrap);
     return wrap;
   }
 

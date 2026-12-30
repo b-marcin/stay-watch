@@ -111,7 +111,7 @@ function validPoint(point) {
     point.slice(2).every(value => value === null || typeof value === "string");
 }
 
-async function verifiedHistory(file, latest) {
+export async function verifiedHistory(file, latest) {
   if (!file || !configObject(file.value)) return null;
   const history = file.value;
   for (const bucket of Object.values(history)) {
@@ -155,9 +155,8 @@ export async function assembleSnapshot(files, sample, pending, previousConfig) {
     (!searchChanged || fresh) && scan?.scanned_at && scannedConfig && completeTrips(scannedConfig, scan)
       ? displayableScan(scannedConfig, config, scan) : null;
   const settled = !!latest && (!!sample || (sameConfig && fresh));
-  const history = latest ? await verifiedHistory(files.history, latest) : null;
   return {
-    revision, config, latest, settled, searchChanged, unavailable, history: history || {}, historyFailed: !!latest && !history,
+    revision, config, latest, settled, searchChanged, unavailable,
     source: files.source, committed: files.committed, head: files.head, scanned, scannedConfig, scanFailed
   };
 }

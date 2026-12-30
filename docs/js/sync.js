@@ -2,7 +2,7 @@ import {
   createWriter, headOrder, readFiles
 } from "./repository.js";
 import {
-  assembleSnapshot, displayableScan
+  assembleSnapshot, displayableScan, verifiedHistory
 } from "./snapshot.js";
 
 const POLL_MS = 20000;
@@ -143,7 +143,19 @@ export function createSync({window, state, sampleName, renderApp, apiReady, mark
         snapshot.order = await headOrder(fetch, connection, state.head, snapshot.head, onRejected);
         if (epoch !== generation || state.editing) return;
       }
-      accept(snapshot);
+      // On the first load the validated scan already has the exact rows,
+      // labels and calendar geometry. Keep it inert until history is verified.
+      // Subsequent refreshes always replace the current view in one pass.
+      const preview = state.loading && !state.revision && !state.latest && snapshot.latest;
+      if (preview) {
+        accept({...snapshot, history: {}, historyFailed: false});
+        renderApp();
+      }
+      const history = snapshot.latest ? await verifiedHistory(await files.history, snapshot.latest) : null;
+      if (epoch !== generation || state.editing) return;
+      const chartData = {history: history || {}, historyFailed: !!snapshot.latest && !history};
+      if (preview) Object.assign(state, chartData);
+      else accept({...snapshot, ...chartData});
     } catch (error) {
       if (epoch !== generation) return;
       state.error = true;

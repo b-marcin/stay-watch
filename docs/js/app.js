@@ -174,6 +174,13 @@ export function mount(window) {
   /* Pill */
   function updatePill() {
     var pill = $("fresh");
+    if (state.loading || state.busy) {
+      pill.hidden = false;
+      pill.className = "pill";
+      pill.removeAttribute("data-tip");
+      $("freshText").textContent = state.busy ? "Saving…" : "Loading…";
+      return;
+    }
     if (!state.latest) {
       pill.hidden = true;
       return;
@@ -310,13 +317,6 @@ export function mount(window) {
     return section;
   }
 
-  function skeleton() {
-    return el("div", { "aria-hidden": "true" }, [
-      el("div", { class: "skel kpi-skel" }),
-      el("div", { class: "skel table-skel" })
-    ]);
-  }
-
   function emptyCard(title, body) {
     return el("section", { class: "card empty" }, [
       el("h2", { text: title }),
@@ -355,6 +355,7 @@ export function mount(window) {
   function renderNotes() {
     var notes = $("notes");
     notes.textContent = "";
+    if (state.busy) notes.appendChild(el("p", { class: "sr-only", role: "status", text: "Saving…" }));
     if (state.notice) {
       var isError = state.notice.kind === "error";
       var noteEl = el("div", { class: "note" + (isError ? " error" : ""), role: isError ? "alert" : "status" }, [
@@ -368,7 +369,6 @@ export function mount(window) {
       noteEl.appendChild(dismiss);
       notes.appendChild(noteEl);
     }
-    if (state.busy) notes.appendChild(el("p", { class: "note", role: "status", text: "Saving…" }));
     if (state.error || state.configError) {
       var message = state.error && state.configError
         ? "Couldn't read the scan or the config. Try again in a moment."
@@ -402,19 +402,36 @@ export function mount(window) {
     renderBanner();
     renderNotes();
     var app = $("app");
+    // A tracking save rebuilds the list, including any space reserved by
+    // its filters. Keep the visible part of the page through that rebuild
+    // so the browser cannot clamp the scroll offset under the pointer.
+    if (state.busy && !state.editing && window.scrollY > 0) {
+      const rect = app.getBoundingClientRect();
+      app.style.minHeight = Math.min(rect.height, window.innerHeight - rect.top) + "px";
+    } else if (state.loading || state.editing) {
+      app.style.minHeight = "";
+    }
     app.textContent = "";
     app.setAttribute("aria-busy", state.loading || state.busy ? "true" : "false");
 
-    if (state.loading) {
-      app.appendChild(skeleton());
-    } else if (state.creating) {
+    app.inert = state.loading;
+    if (state.loading && !state.latest && !state.error) {
+      updatePill();
+      return;
+    }
+    if (state.creating) {
       app.appendChild(el("section", { class: "search new-search", "aria-labelledby": "newSearchTitle" }, [
         el("h2", { id: "newSearchTitle", text: "New search" }),
         editorPanel(state.creating)
       ]));
     } else {
-      app.appendChild(trackedSection(sampleName ? null : renderedDay));
-      var rows = effectiveConfig(state.config).searches.map(function (cfg) {
+      // The list can grow after a network round trip. Keep its entry point
+      // above the searches, and insert the variable-length rows below them.
+      const config = effectiveConfig(state.config);
+      app.appendChild(el("a", { class: "trips-link", href: "#trackedHead" }, [
+        "Tracked trips", el("span", { text: config.tracked.length })
+      ]));
+      var rows = config.searches.map(function (cfg) {
         return { cfg: cfg, live: state.latest ? findById(state.latest.searches, cfg.id) : null };
       });
       if (!rows.length) {
@@ -432,6 +449,7 @@ export function mount(window) {
           disabled: !!state.editing || state.busy
         });
         picker.addEventListener("change", function () {
+          app.style.minHeight = "";
           state.active = picker.value;
           renderApp();
         });
@@ -448,6 +466,7 @@ export function mount(window) {
             "data-focus": "tab|" + row.cfg.id
           });
           tab.addEventListener("click", function () {
+            app.style.minHeight = "";
             state.active = row.cfg.id;
             renderApp();
           });
@@ -465,6 +484,7 @@ export function mount(window) {
       } else {
         rows.forEach(function (row, i) { app.appendChild(searchPanel(row, i === 0)); });
       }
+      app.appendChild(trackedSection(sampleName ? null : renderedDay));
     }
     updatePill();
     if (focusKey) {
