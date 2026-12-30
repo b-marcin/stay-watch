@@ -22,6 +22,8 @@ Open a priced stay in the list, or choose **History & nearby dates** beside the 
 
 Tracking records a stay's first price and lowest observed price since tracking began. Tracked trips do not send email. If you use promo codes, reapply them on the booking site and verify the total before booking. Booking links carry dates and occupancy only.
 
+Choose **Set up booking link** next to **Copy dates** to enter a hotel ID on this device. **GitHub editing** is separate and enables changes to searches or tracking. **Test** checks read access only. Connect saves the settings in the browser.
+
 The watch list, promo codes and data files are public. Keep credentials and private discounts out of the config.
 
 ## Secrets

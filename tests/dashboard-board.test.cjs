@@ -270,7 +270,7 @@ test('the main action books with a slug, and copies dates without one', async ()
   app.get('slugClear').dispatch();
   assert.equal(booking(app).length, 0);
   assert.equal(app.field('pick-act|s').textContent, 'Copy dates');
-  assert.equal(app.fields('pick-slug|s').length, 0, 'the link setting stays in the header');
+  assert.equal(app.field('pick-slug|s').textContent, 'Set up booking link');
 });
 
 test('the required-nights hint follows the selection, and each edit control has its starting field', async () => {
