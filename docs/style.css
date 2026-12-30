@@ -452,13 +452,15 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
 }
 .pick {
   container-type: inline-size; min-width: 0; border: 1px solid var(--line); border-radius: 20px;
-  background: var(--card); font-variant-numeric: tabular-nums;
+  background: var(--card); font-variant-numeric: tabular-nums; scroll-margin-top: 16px;
 }
-.pick-in { display: grid; gap: 8px; padding: 14px 16px 10px; }
+.pick-in { display: grid; gap: 12px; padding: 16px 18px 12px; }
 .pick-main, .pick-side { min-width: 0; }
 .pick-label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 20px; font-size: 14px; font-weight: 650; }
 .pick-label .link { margin-block: -4px; }
-.pick-dates { margin: 2px 0 0; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; }
+.pick-dates { margin: 5px 0 0; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; scroll-margin-top: 64px; }
+.pick-dates:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.pick-filter { margin: 6px 0 0; color: var(--ink-2); font-size: 13px; }
 .pick-total { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 12px; }
 .pick-price { font-size: 40px; line-height: 1.12; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; }
 .pick-in.sold .pick-price { font-size: 32px; letter-spacing: -.02em; }
@@ -466,18 +468,26 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
 .pick-note .was { font-weight: 400; }
 .pick .chips { margin-top: 6px; }
 /* Facts and terms read as one list with a shared label column. */
-.pick-side { display: grid; gap: 1px; align-content: start; }
-.pick-facts, .pick-terms { display: grid; gap: 1px; margin: 0; }
+.pick-side { display: grid; gap: 10px; align-content: start; }
+.pick-facts, .pick-terms { display: grid; gap: 3px; margin: 0; }
+.pick-terms { border-top: 1px solid var(--line); padding-top: 10px; }
 .pick .kpi { display: grid; grid-template-columns: 92px auto minmax(0, 1fr); align-items: baseline; column-gap: 8px; }
 .pick .kpi-value { font-size: 15px; }
 .pick-terms { font-size: 13px; line-height: 1.4; }
 .pick-terms > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); column-gap: 8px; }
 .pick-terms dt { color: var(--muted); }
 .pick-terms dd { margin: 0; overflow-wrap: anywhere; }
-.pick-links { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.pick-links { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: -6px; }
 .pick-acts { display: flex; flex-wrap: wrap; gap: 8px; }
-.pick-acts .btn { height: 36px; padding: 0 16px; gap: 6px; font-size: 14px; }
+.pick-acts .btn { height: 40px; padding: 0 16px; gap: 6px; font-size: 14px; }
 .pick .btn.track[aria-pressed="true"] svg { fill: currentColor; }
+@media (max-width: 599px) {
+  .pick-in { gap: 8px; padding: 14px 16px 10px; }
+  .pick-side { gap: 5px; }
+  .pick-facts, .pick-terms { gap: 1px; }
+  .pick-terms { padding-top: 5px; }
+  .pick-links { margin-top: -2px; }
+}
 /* A full-width panel puts the facts and terms beside the price. */
 @container (min-width: 520px) {
   .pick-in {
@@ -502,9 +512,17 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
   min-height: 60px; margin-top: 8px; padding: 8px 8px 8px 16px; border-radius: 16px;
   background: var(--card); border: 1px solid var(--line-strong); box-shadow: 0 6px 20px -8px rgb(0 0 0 / .3); font-variant-numeric: tabular-nums;
 }
-.bar-text { display: grid; min-width: 0; font-size: 13px; line-height: 1.3; }
+.bar-text {
+  display: grid; flex: 1; min-height: 44px; min-width: 0; padding: 0; gap: 2px; align-content: center;
+  background: transparent; border: 0; text-align: left; font-size: 13px; line-height: 1.3; cursor: pointer;
+}
+.bar-total { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.bar-details { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .bar-text strong { font-size: 17px; }
-@media (min-width: 1140px), (max-height: 499px) { .pick-bar { display: none; } }
+@media (min-width: 1140px) {
+  .pick-bar, .pick-label [data-focus^="pick-calendar|"] { display: none; }
+}
+@media (max-height: 499px) { .pick-bar { position: static; } }
 
 /* Compare two prices from the displayed search. */
 .compare { margin-top: 12px; }
@@ -527,6 +545,7 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
 .comparison-table .night { color: var(--muted); font-size: 13px; font-weight: 400; }
 .comparison-table .differs td { background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
 .comparison-table .missing { color: var(--muted); font-style: italic; }
+.comparison-table tfoot .btn { height: auto; min-height: 40px; max-width: 100%; padding: 5px 12px; white-space: normal; }
 .same { display: inline-block; margin-left: 10px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; color: var(--muted); }
 .comparison-note { margin: 0; padding: 10px 16px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 @media (max-width: 700px) {
@@ -536,9 +555,12 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
   .comparison-table thead .side { margin-right: 4px; }
   .comparison-table thead strong { margin: 0; font-size: 15px; font-weight: 700; }
   .comparison-table .night { display: block; }
+  .comparison-table tfoot td { padding-right: 16px; }
+  .comparison-table tfoot .btn { min-height: 44px; width: 100%; padding: 4px; }
 }
 @media (max-width: 359px) {
   .comparison-pair { padding-inline: 8px; }
+  .comparison-table tfoot td { padding-right: 8px; }
   .comparison-stay { gap: 8px; }
   .comparison-stay select { padding-inline: 6px; font-size: 13px; }
 }
@@ -676,7 +698,11 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
 .month-day { grid-column: 1; align-self: center; }
 .cal-month .cell { position: relative; min-width: 0; flex-direction: column; gap: 2px; padding: 4px 0; line-height: 1.15; scroll-margin-block: 16px 8px; }
 /* Keep a focused date clear of the bar, only where the bar can show. */
-@media (max-width: 1139px) and (min-height: 500px) { .cal-month .cell { scroll-margin-bottom: 84px; } }
+@media (max-width: 1139px) and (min-height: 500px) { .cal-month .cell { scroll-margin-bottom: 108px; } }
+.cal-hint { display: none; margin: 0; padding: 0 16px 12px; font-size: 13px; color: var(--ink-2); }
+.cal:has(.cell:focus-visible) + .cal-hint { display: block; }
+.cal-month .match-mark { position: absolute; top: 3px; left: 3px; font-size: 11px; font-weight: 700; }
+.legend-match { font-weight: 600; }
 .cal-month .cell .d { font-size: 12px; font-weight: 500; }
 .cal-month .cell .p { font-size: 15px; font-weight: 700; }
 .cal.long .cal-month .cell:not(.sold) .p { font-size: 12px; }
@@ -702,8 +728,12 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
 .cell.steep { background: color-mix(in srgb, var(--heat-red) 56%, var(--card)); }
 .cell.sold { border: 1px dashed var(--line-strong); color: var(--muted); }
 .cell[aria-pressed="true"] { z-index: 1; box-shadow: 0 0 0 2px var(--card), 0 0 0 5px var(--ink); }
-.cell[aria-pressed="true"]:focus-visible { outline-offset: 6px; }
-@media (forced-colors: active) { .cell[aria-pressed="true"] { outline: 3px solid; } }
+.cal-month .cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; z-index: 2; }
+.cal-month .cell[aria-pressed="true"]:focus-visible { outline-offset: -5px; outline-color: var(--ink); }
+@media (forced-colors: active) {
+  .cell[aria-pressed="true"] { border: 3px solid ButtonText; }
+  .cal-month .cell:focus-visible { outline-color: Highlight; }
+}
 .legend { grid-column: 1 / -1; align-self: end; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); }
 .legend.beside { grid-column: auto; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; cursor: default; }
