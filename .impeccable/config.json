@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/index.html"
+        ],
+        "createdAt": "2026-12-30T14:06:24.015Z",
+        "reason": "Codex: the 32px scan-age pill vertically centers its text with inline-flex. At 390px and 1440px the recorded glyphs have 11px above and 8px below despite zero block padding."
+      }
+    ]
+  }
+}

@@ -340,10 +340,7 @@ body:has(.pop[open]) { overflow: hidden; }
 .pending { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; color: var(--ink-2); }
 .pending::before {
   content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none;
-  animation: pulse 1.6s ease-in-out infinite;
 }
-@keyframes pulse { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .pending::before { animation: none; } }
 
 /* Inline editor */
 .editor {
