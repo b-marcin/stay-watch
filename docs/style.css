@@ -441,6 +441,13 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
 .pick-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .pick-acts .btn { height: 40px; padding: 0 16px; gap: 6px; font-size: 14px; }
 .pick .btn.track[aria-pressed="true"] svg { fill: currentColor; }
+@media (max-width: 599px) {
+  .pick-in { gap: 8px; padding: 14px 16px 10px; }
+  .pick-side { gap: 5px; }
+  .pick-facts, .pick-terms { gap: 1px; }
+  .pick-terms { padding-top: 5px; }
+  .pick-links { margin-top: -2px; }
+}
 /* A full-width panel puts the facts and terms beside the price. */
 @container (min-width: 520px) {
   .pick-in {
@@ -499,9 +506,6 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
 .comparison-table .differs td { background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
 .comparison-table .missing { color: var(--muted); font-style: italic; }
 .comparison-table tfoot .btn { height: auto; min-height: 40px; max-width: 100%; padding: 5px 12px; white-space: normal; }
-@media (max-width: 700px) {
-  .comparison-table tfoot .btn { min-height: 44px; width: 100%; padding: 4px; }
-}
 .same { display: inline-block; margin-left: 10px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; color: var(--muted); }
 .comparison-note { margin: 0; padding: 10px 16px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 @media (max-width: 700px) {
@@ -511,9 +515,12 @@ h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
   .comparison-table thead .side { margin-right: 4px; }
   .comparison-table thead strong { margin: 0; font-size: 15px; font-weight: 700; }
   .comparison-table .night { display: block; }
+  .comparison-table tfoot td { padding-right: 16px; }
+  .comparison-table tfoot .btn { min-height: 44px; width: 100%; padding: 4px; }
 }
 @media (max-width: 359px) {
   .comparison-pair { padding-inline: 8px; }
+  .comparison-table tfoot td { padding-right: 8px; }
   .comparison-stay { gap: 8px; }
   .comparison-stay select { padding-inline: 6px; font-size: 13px; }
 }
