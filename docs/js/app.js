@@ -3,7 +3,7 @@ import {
 } from "./domain.js";
 import {
   clone, findById, todayIso, scanDayOf, searchName, emptyConfig, alertSummary, effectiveConfig,
-  newSearchId, defaultSearch, insertSearch
+  newSearchId, defaultSearch
 } from "./config.js";
 import {
   draftFromSearch, checkDraft, applyDraft
@@ -34,6 +34,7 @@ export function mount(window) {
   var nowParam = params.get("now");
   var renderedDay;
   var activeBeforeAdd;
+  var editorTrigger;
 
   var state = {
     loading: true,
@@ -190,6 +191,7 @@ export function mount(window) {
     if (state.busy || (state.editing && state.editing !== id)) return;
     var search = state.creating || findById(state.config.searches, id);
     if (!search) return;
+    editorTrigger = state.creating ? "add" : (focusKey === "ed|under" ? "alert|" : "edit|") + id;
     state.active = id;
     state.editing = id;
     state.draft = draftFromSearch(search, state.config.defaults);
@@ -214,6 +216,7 @@ export function mount(window) {
     if (state.notice?.draft) state.notice = null;
     endEdit();
     renderApp();
+    findByAttr("data-focus", editorTrigger)?.focus();
     if (reload) return refresh();
   }
 
@@ -221,7 +224,7 @@ export function mount(window) {
     var d = state.draft;
     var id = state.editing;
     if (!d || !id) return;
-    var check = checkDraft(d, todayIso(nowMs()));
+    var check = checkDraft(d, todayIso(nowMs()), !!state.creating);
     if (!check.valid) {
       renderApp();
       return;
@@ -229,8 +232,10 @@ export function mount(window) {
     var snapshot = clone(d);
     const creating = state.creating;
     return runEdit("search|" + id, function (c) {
-      return applyDraft(c, id, snapshot, creating);
-    }, creating ? "Add search" : "Edit search", endEdit);
+      return applyDraft(c, id, snapshot, creating, todayIso(nowMs()));
+    }, creating ? "Add search" : "Edit search", endEdit).then(function () {
+      if (!state.editing) findByAttr("data-focus", creating ? "edit|" + id : editorTrigger)?.focus();
+    });
   }
 
   function addSearchFlow() {
@@ -253,7 +258,7 @@ export function mount(window) {
     var editButton = el("button", {
       type: "button",
       class: "btn",
-      text: "Edit",
+      text: editing ? "Cancel edit" : "Edit",
       disabled: state.editing && !editing,
       "aria-expanded": editing ? "true" : "false",
       "data-focus": "edit|" + cfg.id
@@ -398,10 +403,14 @@ export function mount(window) {
 
     if (state.loading) {
       app.appendChild(skeleton());
+    } else if (state.creating) {
+      app.appendChild(el("section", { class: "search new-search", "aria-labelledby": "newSearchTitle" }, [
+        el("h2", { id: "newSearchTitle", text: "New search" }),
+        editorPanel(state.creating)
+      ]));
     } else {
       app.appendChild(trackedSection(sampleName ? null : renderedDay));
-      const visible = state.creating ? insertSearch(state.config, state.creating) : state.config;
-      var rows = effectiveConfig(visible).searches.map(function (cfg) {
+      var rows = effectiveConfig(state.config).searches.map(function (cfg) {
         return { cfg: cfg, live: state.latest ? findById(state.latest.searches, cfg.id) : null };
       });
       if (!rows.length) {
@@ -474,7 +483,7 @@ export function mount(window) {
     showTip, hideTip, renderApp, window, document, runEdit, navigator, nearbyPanel, openPair
   });
   const editorPanel = createEditor({
-    state, nowMs, scanDay, el, endEdit, closeEditor, saveEditor, renderApp, runEdit
+    state, nowMs, scanDay, el, endEdit, closeEditor, saveEditor, renderApp, runEdit, findByAttr
   });
   restore();
   window.setInterval(function () {

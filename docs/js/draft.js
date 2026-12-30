@@ -3,7 +3,7 @@ import {
 } from "./domain.js";
 import {
   MAX_DROP_PCT, clone, sameJson, findById, orderDays, configObject, configDate, effectiveAlert,
-  effectiveSearch, insertSearch, replaceSearch, conflict
+  effectiveSearch, insertSearch, replaceSearch, conflict, staysToCheck, nightsBetween, nightsText
 } from "./config.js";
 
 const ALERT_AGAIN_DEFAULT = 50;
@@ -79,9 +79,13 @@ function draftChanged(draft, key) {
   return !draft.original || !sameJson(draft[key], draft.original[key]);
 }
 
-/* Inline checks for a draft. Messages per field, empty when fine. A field the user has not changed is never
-   rejected, so a stored value above the editor's limit still saves with the rest of the search. */
-export function checkDraft(d, today) {
+function scheduleChanged(d) {
+  return ["from", "to", "nights", "mustInclude"].some(key => draftChanged(d, key));
+}
+
+/* Existing searches may have expired. Keep unrelated edits possible without silently
+   creating a new schedule that can never check a single stay. */
+export function checkDraft(d, today, creating = false) {
   var errors = {};
   var f = parseIsoDay(d.from);
   var t = parseIsoDay(d.to);
@@ -89,8 +93,16 @@ export function checkDraft(d, today) {
   if (!configDate(d.from)) errors.from = "Pick a date.";
   else if (now !== null && f < now && draftChanged(d, "from")) errors.from = "From can't be in the past.";
   if (!configDate(d.to)) errors.to = "Pick a date.";
-  else if (f !== null && t <= f) errors.to = "To must be after from.";
+  else if (f !== null && t <= f) errors.to = "Choose a check-out after check-in.";
   else if (now !== null && t < now && draftChanged(d, "to")) errors.to = "To can't be in the past.";
+  const count = errors.from || errors.to ? null : staysToCheck(d.from, d.to, d.nights, d.mustInclude, today);
+  if (count === 0 && (creating || scheduleChanged(d))) {
+    if (nightsBetween(d.from > today ? d.from : today, d.to) < d.nights) {
+      errors.to = "Allow " + nightsText(d.nights) + ". Extend the date range or shorten the stay.";
+    } else {
+      errors.days = "No stay covers all these nights. Remove a required night or change the dates or length.";
+    }
+  }
   if (!d.topAll && (draftChanged(d, "top") || draftChanged(d, "topAll")) && parseWhole(d.top, 1, MAX_TOP) === null) {
     errors.top = "Enter 1 to " + MAX_TOP + ".";
   }
@@ -105,7 +117,7 @@ export function checkDraft(d, today) {
       errors.alertDrop = "Whole percent, 1 to " + MAX_DROP_PCT + ".";
     }
   }
-  return { errors: errors, valid: Object.keys(errors).length === 0 };
+  return { errors: errors, count, valid: Object.keys(errors).length === 0 };
 }
 
 /* The config search that a valid draft becomes. base is the fresh search, so keys the page does not edit survive. */
@@ -136,7 +148,7 @@ function mergeFields(before, draft, current, fields) {
   }
 }
 
-export function applyDraft(config, id, draft, creating) {
+export function applyDraft(config, id, draft, creating, today) {
   const saved = findById(config.searches, id);
   if (creating ? saved : !saved) conflict("Search");
   const base = creating || saved;
@@ -162,5 +174,12 @@ export function applyDraft(config, id, draft, creating) {
       ["under", "again", "recentLow", "discounted", "dropOn+dropPct"]);
   }
   const next = searchFromDraft(draft, id, base);
+  // Two individually valid changes (for example, dates and length) may not fit together.
+  if (today && (creating || scheduleChanged(draft))) {
+    const merged = effectiveSearch(next, config.defaults);
+    if (!staysToCheck(merged.from, merged.to, merged.nights, merged.must_include, today)) {
+      throw new Error("No stays fit the latest settings. Check the dates, length and required nights.");
+    }
+  }
   return creating ? insertSearch(config, next) : replaceSearch(config, next);
 }
