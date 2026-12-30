@@ -10,6 +10,8 @@ Searches and tracked trips are edited on the dashboard. One-time setup is a fine
 
 You can also edit `docs/config.json` directly. A commit to that file on `main` requests a scan. The dashboard shows **Awaiting scan** until it can verify a result for the saved settings. It checks every 20 seconds for up to 10 minutes, then checks again when you return to the tab. Tracking or untracking a stay keeps the current prices on screen during that wait. Changing a search hides them. GitHub Actions and Pages can both be delayed.
 
+In **Stays**, **Top** shows just the cheapest priced dates up to your list limit. **Alert matches** uses every required alert filter. **All** includes sold-out dates. The choices appear when they change which dates you see. Opening history from the calendar reveals a hidden stay automatically.
+
 A search name is optional. Leave it null and the scan names the search from its dates, for example `1 Dec – 8 Dec`.
 
 `must_include` of `["sat"]` keeps stays that cover Saturday night (Friday to Sunday, and Saturday to Monday, when the stay is 2 nights). `top` of `3` lists the three cheapest. `top` of `null` lists every stay. Add `offers` or `rooms` to keep names that contain that text.

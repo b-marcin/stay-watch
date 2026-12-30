@@ -278,18 +278,10 @@ export function heatTier(stay, ref, under) {
   return heatBands(under).find(function (band) { return stay.price * 100 < ref * band.below; }).tier;
 }
 
-/* Rows shown before "Show all": top N priced plus every priced stay with a flag. Everything when top is null
-   or nothing is priced. Sold-out rows stay hidden until "Show all". */
-export function defaultRows(search) {
-  var ordered = orderStays(search.stays);
-  var anyPriced = ordered.some(isPriced);
-  if (search.top === null || search.top === undefined || !anyPriced) return ordered;
-  var rank = 0;
-  return ordered.filter(function (s) {
-    if (!isPriced(s)) return false;
-    rank += 1;
-    return rank <= search.top || stayFlags(s).length > 0;
-  });
+/* Top N counts priced stays only. Keep the whole list when every date is sold out. */
+export function defaultRows(search, ordered = orderStays(search.stays)) {
+  if (search.top == null || !ordered.some(isPriced)) return ordered;
+  return ordered.slice(0, search.top).filter(isPriced);
 }
 
 export function isValidSlug(value) {
