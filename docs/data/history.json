@@ -228,6 +228,12 @@
         119800,
         "Cena dnia - oferta elastyczna",
         "Standard Room"
+      ],
+      [
+        "2026-12-31T19:49:03+01:00",
+        122800,
+        "Cena dnia - oferta elastyczna",
+        "Standard Room"
       ]
     ],
     "2027-01-01_2027-01-03": [
@@ -486,6 +492,12 @@
       [
         "2026-12-31T11:59:23+01:00",
         137000,
+        "Cena dnia - oferta elastyczna",
+        "Standard Room"
+      ],
+      [
+        "2026-12-31T19:49:03+01:00",
+        140000,
         "Cena dnia - oferta elastyczna",
         "Standard Room"
       ]
@@ -1521,6 +1533,12 @@
         "2026-12-31T11:59:23+01:00",
         180200,
         "Nocleg z obiadokolacją",
+        "Standard Room"
+      ],
+      [
+        "2026-12-31T19:49:03+01:00",
+        182200,
+        "❄️ Ferie zimowe w the hotel pod Warszawą  (dłuższy pobyt – lepsza cena)",
         "Standard Room"
       ]
     ],
@@ -2665,6 +2683,12 @@
         "2026-12-23T18:21:03+01:00",
         195200,
         "Nocleg z obiadokolacją",
+        "Standard Room"
+      ],
+      [
+        "2026-12-31T19:49:03+01:00",
+        197200,
+        "❄️ Ferie zimowe w the hotel pod Warszawą  (dłuższy pobyt – lepsza cena)",
         "Standard Room"
       ]
     ],

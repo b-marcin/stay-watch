@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-31T11:59:23+01:00",
+  "scanned_at": "2026-12-31T19:49:03+01:00",
   "config_revision": "c7c1ffdc2af8a9bdf78cece1e37e0d12df14f918",
   "searches": [
     {
@@ -114,7 +114,7 @@
           "per_night": 51450,
           "recent_lowest": 107700,
           "original": null,
-          "rooms_left": 27,
+          "rooms_left": 26,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -127,7 +127,7 @@
           "check_out": "2027-01-18",
           "nights": 2,
           "sold_out": false,
-          "offer_count": 3,
+          "offer_count": 4,
           "previous_price": 104400,
           "price": 103500,
           "per_night": 51750,
@@ -146,7 +146,7 @@
           "check_out": "2027-01-17",
           "nights": 2,
           "sold_out": false,
-          "offer_count": 3,
+          "offer_count": 4,
           "previous_price": 104300,
           "price": 105000,
           "per_night": 52500,
@@ -304,7 +304,7 @@
           "per_night": 56850,
           "recent_lowest": 115300,
           "original": null,
-          "rooms_left": 2,
+          "rooms_left": 1,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -369,25 +369,6 @@
           "alert_match": true
         },
         {
-          "key": "2027-01-02_2027-01-04",
-          "check_in": "2027-01-02",
-          "check_out": "2027-01-04",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 2,
-          "previous_price": 120800,
-          "price": 119800,
-          "per_night": 59900,
-          "recent_lowest": 110000,
-          "original": null,
-          "rooms_left": 21,
-          "offer_name": "Cena dnia - oferta elastyczna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "free until 3 days before",
-          "alert_match": true
-        },
-        {
           "key": "2027-01-22_2027-01-24",
           "check_in": "2027-01-22",
           "check_out": "2027-01-24",
@@ -423,6 +404,25 @@
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
           "cancel": "non-refundable",
+          "alert_match": false
+        },
+        {
+          "key": "2027-01-02_2027-01-04",
+          "check_in": "2027-01-02",
+          "check_out": "2027-01-04",
+          "nights": 2,
+          "sold_out": false,
+          "offer_count": 2,
+          "previous_price": 119800,
+          "price": 122800,
+          "per_night": 61400,
+          "recent_lowest": 110000,
+          "original": null,
+          "rooms_left": 20,
+          "offer_name": "Cena dnia - oferta elastyczna",
+          "room_name": "Standard Room",
+          "meal_plan": "breakfast",
+          "cancel": "free until 3 days before",
           "alert_match": false
         },
         {
@@ -483,25 +483,6 @@
           "alert_match": false
         },
         {
-          "key": "2027-01-01_2027-01-03",
-          "check_in": "2027-01-01",
-          "check_out": "2027-01-03",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 2,
-          "previous_price": 137600,
-          "price": 137000,
-          "per_night": 68500,
-          "recent_lowest": 133600,
-          "original": null,
-          "rooms_left": 15,
-          "offer_name": "Cena dnia - oferta elastyczna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "free until 3 days before",
-          "alert_match": false
-        },
-        {
           "key": "2027-04-16_2027-04-18",
           "check_in": "2027-04-16",
           "check_out": "2027-04-18",
@@ -518,6 +499,25 @@
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
           "cancel": "non-refundable",
+          "alert_match": false
+        },
+        {
+          "key": "2027-01-01_2027-01-03",
+          "check_in": "2027-01-01",
+          "check_out": "2027-01-03",
+          "nights": 2,
+          "sold_out": false,
+          "offer_count": 2,
+          "previous_price": 137000,
+          "price": 140000,
+          "per_night": 70000,
+          "recent_lowest": 133600,
+          "original": null,
+          "rooms_left": 15,
+          "offer_name": "Cena dnia - oferta elastyczna",
+          "room_name": "Standard Room",
+          "meal_plan": "breakfast",
+          "cancel": "free until 3 days before",
           "alert_match": false
         },
         {
@@ -584,16 +584,16 @@
           "nights": 2,
           "sold_out": false,
           "offer_count": 1,
-          "previous_price": 175600,
-          "price": 180200,
-          "per_night": 90100,
-          "recent_lowest": 155600,
+          "previous_price": 180200,
+          "price": 182200,
+          "per_night": 91100,
+          "recent_lowest": null,
           "original": null,
           "rooms_left": 32,
-          "offer_name": "Nocleg z obiadokolacją",
+          "offer_name": "❄️ Ferie zimowe w the hotel pod Warszawą  (dłuższy pobyt – lepsza cena)",
           "room_name": "Standard Room",
           "meal_plan": "half board",
-          "cancel": "free until 3 days before",
+          "cancel": "free until 7 days before",
           "alert_match": false
         },
         {
@@ -603,16 +603,16 @@
           "nights": 2,
           "sold_out": false,
           "offer_count": 2,
-          "previous_price": 162600,
-          "price": 195200,
-          "per_night": 97600,
-          "recent_lowest": 161800,
+          "previous_price": 195200,
+          "price": 197200,
+          "per_night": 98600,
+          "recent_lowest": 197200,
           "original": null,
           "rooms_left": 33,
-          "offer_name": "Nocleg z obiadokolacją",
+          "offer_name": "❄️ Ferie zimowe w the hotel pod Warszawą  (dłuższy pobyt – lepsza cena)",
           "room_name": "Standard Room",
           "meal_plan": "half board",
-          "cancel": "free until 3 days before",
+          "cancel": "free until 7 days before",
           "alert_match": false
         },
         {
@@ -702,5 +702,5 @@
       "lowest_seen": 97900
     }
   ],
-  "history_revision": "5054a51c409ac17d2023899902f12d5b5b95fb3a96efac5a4cf641d7fd09dee3"
+  "history_revision": "7090b88e37f9e9e1cb58cb7175433c619f301ea0cc56b510d50d4c2c6f0f0e65"
 }
