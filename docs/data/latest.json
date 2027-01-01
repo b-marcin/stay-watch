@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2026-12-31T19:49:03+01:00",
+  "scanned_at": "2027-01-01T01:39:35+01:00",
   "config_revision": "c7c1ffdc2af8a9bdf78cece1e37e0d12df14f918",
   "searches": [
     {
@@ -587,7 +587,7 @@
           "previous_price": 180200,
           "price": 182200,
           "per_night": 91100,
-          "recent_lowest": null,
+          "recent_lowest": 182200,
           "original": null,
           "rooms_left": 32,
           "offer_name": "❄️ Ferie zimowe w the hotel pod Warszawą  (dłuższy pobyt – lepsza cena)",
