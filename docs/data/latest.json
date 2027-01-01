@@ -1,5 +1,5 @@
 {
-  "scanned_at": "2027-01-01T18:27:56+01:00",
+  "scanned_at": "2027-01-02T00:40:52+01:00",
   "config_revision": "c7c1ffdc2af8a9bdf78cece1e37e0d12df14f918",
   "searches": [
     {
@@ -38,7 +38,7 @@
           "per_night": 48550,
           "recent_lowest": 101100,
           "original": null,
-          "rooms_left": 30,
+          "rooms_left": 29,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -152,7 +152,7 @@
           "per_night": 53400,
           "recent_lowest": 105600,
           "original": null,
-          "rooms_left": 30,
+          "rooms_left": 29,
           "offer_name": "Oferta bezzwrotna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -418,7 +418,7 @@
           "per_night": 61900,
           "recent_lowest": 110000,
           "original": null,
-          "rooms_left": 16,
+          "rooms_left": 15,
           "offer_name": "Cena dnia - oferta elastyczna",
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
@@ -537,25 +537,6 @@
           "room_name": "Standard Room",
           "meal_plan": "breakfast",
           "cancel": "non-refundable",
-          "alert_match": false
-        },
-        {
-          "key": "2027-01-01_2027-01-03",
-          "check_in": "2027-01-01",
-          "check_out": "2027-01-03",
-          "nights": 2,
-          "sold_out": false,
-          "offer_count": 2,
-          "previous_price": 139400,
-          "price": 142800,
-          "per_night": 71400,
-          "recent_lowest": 133600,
-          "original": null,
-          "rooms_left": 11,
-          "offer_name": "Cena dnia - oferta elastyczna",
-          "room_name": "Standard Room",
-          "meal_plan": "breakfast",
-          "cancel": "free until 3 days before",
           "alert_match": false
         },
         {
@@ -702,5 +683,5 @@
       "lowest_seen": 97900
     }
   ],
-  "history_revision": "3393cfa877e1acb8e472c8094a2e8d56c76aec586313eb9d37fa337f6a2443df"
+  "history_revision": "2d8fcd0c5d5e89ac3096f7c1ff15a8164af4e912d05a8d9e1c4d9c004111dd9d"
 }
