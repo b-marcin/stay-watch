@@ -240,6 +240,12 @@
         122600,
         "Cena dnia - oferta elastyczna",
         "Standard Room"
+      ],
+      [
+        "2027-01-01T18:27:56+01:00",
+        123800,
+        "Cena dnia - oferta elastyczna",
+        "Standard Room"
       ]
     ],
     "2027-01-01_2027-01-03": [
@@ -510,6 +516,12 @@
       [
         "2027-01-01T09:24:11+01:00",
         139400,
+        "Cena dnia - oferta elastyczna",
+        "Standard Room"
+      ],
+      [
+        "2027-01-01T18:27:56+01:00",
+        142800,
         "Cena dnia - oferta elastyczna",
         "Standard Room"
       ]
